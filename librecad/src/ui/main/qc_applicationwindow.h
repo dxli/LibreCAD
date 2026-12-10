@@ -122,8 +122,6 @@ class QC_ApplicationWindow : public LC_MDIApplicationWindow {
     void setUndoEnable(bool enable);
     void setSaveEnable(bool enable) const;
     bool loadStyleSheet(const QString& path) const;
-    QStringList getBundledStyleSheets() const;
-    QString resolveBundledStyleSheet(const QString& name) const;
 
     bool eventFilter(QObject* obj, QEvent* event) override;
     void onViewCurrentActionChanged(RS2::ActionType actionType);

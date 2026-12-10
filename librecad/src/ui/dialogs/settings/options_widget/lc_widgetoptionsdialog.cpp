@@ -38,6 +38,7 @@
 #include "lc_dlgiconssetup.h"
 #include "lc_inputtextdialog.h"
 #include "lc_widgetfactory.h"
+#include "lc_customstylehelper.h"
 #include "qc_applicationwindow.h"
 #include "rs_settings.h"
 
@@ -46,8 +47,8 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
     setupUi(this);
     connect(stylesheet_button, &QToolButton::clicked, this, &LC_WidgetOptionsDialog::chooseStyleSheet);
 
-    const auto& appWindow = QC_ApplicationWindow::getAppWindow();
-    const QStringList bundled = appWindow->getBundledStyleSheets();
+    const LC_CustomStyleHelper styleHelper(nullptr);
+    const QStringList bundled = styleHelper.getBundledStyleSheets();
     auto* stylingLayout = qobject_cast<QGridLayout*>(
         stylesheet_checkbox->parentWidget()->layout());
     if (!bundled.isEmpty() && stylingLayout) {
@@ -58,7 +59,7 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
         m_bundledThemeCombo->addItem(tr("(none)"));
         m_bundledThemeCombo->addItem(tr("(custom)"));
         for (const QString& name : bundled) {
-            const QString path = appWindow->resolveBundledStyleSheet(name);
+            const QString path = styleHelper.resolveBundledPath(name);
             if (!path.isEmpty()) {
                 m_bundledThemeCombo->addItem(name, QDir::toNativeSeparators(path));
             }
@@ -92,7 +93,7 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
         const QString sheet_path = LC_GET_STR("StyleSheet", "");
         if (sheet_path.startsWith(QLatin1String("bundled:"))) {
             m_bundledStyleSheetName = sheet_path.mid(8);
-            const QString resolved = appWindow->resolveBundledStyleSheet(m_bundledStyleSheetName);
+            const QString resolved = styleHelper.resolveBundledPath(m_bundledStyleSheetName);
             stylesheet_field->setText(resolved.isEmpty() ? sheet_path : QDir::toNativeSeparators(resolved));
         }
         else {
@@ -101,7 +102,7 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
             if (!QFile::exists(sheet_path) && !sheet_path.contains('/') && !sheet_path.contains('\\')) {
                 for (const QString& name : bundled) {
                     if (sheet_path == name || sheet_path == name + QLatin1String(".qss")) {
-                        const QString resolved = appWindow->resolveBundledStyleSheet(name);
+                        const QString resolved = styleHelper.resolveBundledPath(name);
                         if (!resolved.isEmpty()) {
                             m_bundledStyleSheetName = name;
                             stylesheet_field->setText(QDir::toNativeSeparators(resolved));
