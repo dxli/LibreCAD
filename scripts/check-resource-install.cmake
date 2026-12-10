@@ -82,7 +82,7 @@ foreach(catalog_type librecad plugins)
     endforeach()
 endforeach()
 
-foreach(resource_dir fonts patterns library)
+foreach(resource_dir fonts patterns library stylesheets styling)
     file(GLOB_RECURSE files LIST_DIRECTORIES FALSE
         RELATIVE "${source_dir}/librecad/support/${resource_dir}"
         "${source_dir}/librecad/support/${resource_dir}/*")
@@ -91,6 +91,19 @@ foreach(resource_dir fonts patterns library)
             message(FATAL_ERROR "Missing installed ${resource_dir} file: ${file}")
         endif()
     endforeach()
+endforeach()
+# These bundled themes must be present and byte-identical in the install tree.
+foreach(theme_file stylesheets/dark.qss styling/Dark.lcis)
+    set(source_theme "${source_dir}/librecad/support/${theme_file}")
+    set(installed_theme "${prefix}/${data_dir}/${theme_file}")
+    if(NOT EXISTS "${source_theme}" OR NOT EXISTS "${installed_theme}")
+        message(FATAL_ERROR "Missing bundled theme: ${theme_file}")
+    endif()
+    file(SHA256 "${source_theme}" expected_hash)
+    file(SHA256 "${installed_theme}" installed_hash)
+    if(NOT installed_hash STREQUAL expected_hash)
+        message(FATAL_ERROR "Installed theme differs from source: ${theme_file}")
+    endif()
 endforeach()
 if(NOT CMAKE_HOST_APPLE AND NOT CMAKE_HOST_WIN32)
     foreach(file man/man1/librecad.1 applications/librecad.desktop

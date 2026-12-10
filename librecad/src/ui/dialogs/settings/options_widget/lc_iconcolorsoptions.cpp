@@ -24,6 +24,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QPalette>
 #include <QRegularExpression>
@@ -35,6 +36,7 @@
 
 #include "rs_debug.h"
 #include "rs_settings.h"
+#include "rs_system.h"
 
 namespace {
     // Light-scheme template defaults — match the SVG template colors so that
@@ -282,87 +284,104 @@ bool LC_IconColorsOptions::isIconOverridesChanged() const {
     return m_iconOverridesDir != m_iconOverridesDirMarkCopy;
 }
 
-void LC_IconColorsOptions::getAvailableStyles(QStringList& list) const {
-    const QDir dir(m_iconOverridesDir);
-    QStringList files = dir.entryList(QStringList("*.lcis"));
-    for (const QString& file : std::as_const(files)) {
-        QString styleName = loadStyleNameFromFile(file);
-        if (!styleName.isEmpty()) {
-            list << styleName;
-        }
-    }
-}
-
 namespace {
     const QRegularExpression REGEXP_STYLE_NAME_CLEANUP("[^a-zA-Z\\d]");
     const QString STYLE_FILE_MARK("LibreCAD Icons Style");
+
+    QString styleNameInFile(const QString& path) {
+        QFile file(path);
+        if (!file.open(QFile::ReadOnly)) {
+            return {};
+        }
+        const auto doc = QJsonDocument::fromJson(file.readAll());
+        const auto obj = doc.object();
+        return obj.value("type").toString() == STYLE_FILE_MARK ? obj.value("name").toString() : QString();
+    }
+
+    void appendStylesInDirectory(const QString& path, QStringList& list) {
+        if (path.isEmpty()) return;
+        const QDir dir(path);
+        for (const auto& file : dir.entryList({"*.lcis"}, QDir::Files | QDir::Readable, QDir::Name)) {
+            const QString name = styleNameInFile(dir.filePath(file));
+            if (!name.isEmpty() && !list.contains(name)) list.append(name);
+        }
+    }
+
+    QString findStyleInDirectory(const QString& path, const QString& name) {
+        if (path.isEmpty() || name.isEmpty()) return {};
+        const QDir dir(path);
+        for (const auto& file : dir.entryList({"*.lcis"}, QDir::Files | QDir::Readable, QDir::Name)) {
+            const QString candidate = dir.filePath(file);
+            if (styleNameInFile(candidate) == name) return candidate;
+        }
+        return {};
+    }
+}
+
+void LC_IconColorsOptions::getUserStyles(QStringList& list) const {
+    appendStylesInDirectory(m_iconOverridesDir, list);
+}
+
+void LC_IconColorsOptions::getAvailableStyles(QStringList& list) const {
+    getUserStyles(list);
+    for (const auto& dir : RS_System::instance()->getDirectoryList("styling")) {
+        appendStylesInDirectory(dir, list);
+    }
+}
+
+bool LC_IconColorsOptions::canModifyUserStyles() const {
+    const QFileInfo info(m_iconOverridesDir);
+    return !m_iconOverridesDir.isEmpty() && info.isDir() && info.isWritable();
 }
 
 bool LC_IconColorsOptions::loadFromFile(const QString& styleName) {
-    const QString absFileName = getNameOfStyleFile(styleName);
-    auto jsonFile = QFile(absFileName);
-    if (jsonFile.open(QFile::ReadOnly)) {
-        QJsonParseError parseError;
-        const QJsonDocument doc = QJsonDocument::fromJson(jsonFile.readAll(), &parseError);
-        if (parseError.error != QJsonParseError::NoError) {
-            LC_ERR << "Invalid json file. Parsing failed:" << parseError.error << parseError.errorString();
-        }
-        else {
-            if (doc.isObject()) {
-                m_colors.clear();
-                const QJsonObject obj = doc.object();
-                // auto name = obj.value("name").toString();
-                const auto type = obj.value("type").toString();
-                if (STYLE_FILE_MARK == type) {
-                    QJsonArray settings = obj.value("settings").toArray();
-                    const qsizetype size = settings.size();
-                    for (qsizetype i = 0; i < size; i++) {
-                        QJsonObject settingObj = settings[i].toObject();
-                        auto mode = settingObj.value("iconMode").toString();
-                        auto state = settingObj.value("iconState").toString();
-                        auto colorTypeName = settingObj.value("colorType").toString();
-
-                        LC_SVGIconEngineAPI::IconMode iconMode;
-                        LC_SVGIconEngineAPI::IconState iconState;
-                        LC_SVGIconEngineAPI::ColorType colorType;
-                        if (parseIconMode(mode, iconMode) && parseIconState(state, iconState) && parseColorType(colorTypeName, colorType)) {
-                            const auto value = settingObj.value("colorSvgString").toString();
-                            setColor(iconMode, iconState, colorType, value);
-                        }
-                    }
-                }
-                else {
-                    LC_ERR << "Not an Icons Style";
-                }
-            }
-            else {
-                LC_ERR << "Not a JSON doc object";
-            }
+    QString path = findStyleInDirectory(m_iconOverridesDir, styleName);
+    if (path.isEmpty()) {
+        for (const auto& dir : RS_System::instance()->getDirectoryList("styling")) {
+            path = findStyleInDirectory(dir, styleName);
+            if (!path.isEmpty()) break;
         }
     }
-    else {
-        LC_ERR << "Can't open json file for reading. Parsing failed:" << absFileName;
+    QFile file(path);
+    if (path.isEmpty() || !file.open(QFile::ReadOnly)) {
+        LC_ERR << "Can't open icons style for reading:" << styleName;
+        return false;
     }
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject()) {
+        LC_ERR << "Invalid icons style:" << path << error.errorString();
+        return false;
+    }
+    const QJsonObject obj = doc.object();
+    if (obj.value("type").toString() != STYLE_FILE_MARK || !obj.value("settings").isArray()) {
+        LC_ERR << "Not an Icons Style:" << path;
+        return false;
+    }
+    QHash<int, QString> colors;
+    const auto settings = obj.value("settings").toArray();
+    for (const auto& value : settings) {
+        const auto setting = value.toObject();
+        LC_SVGIconEngineAPI::IconMode mode;
+        LC_SVGIconEngineAPI::IconState state;
+        LC_SVGIconEngineAPI::ColorType type;
+        if (parseIconMode(setting.value("iconMode").toString(), mode)
+            && parseIconState(setting.value("iconState").toString(), state)
+            && parseColorType(setting.value("colorType").toString(), type)) {
+            const QString color = setting.value("colorSvgString").toString();
+            if (!color.isEmpty()) colors.insert(iconHashKey(mode, state, type), color);
+        }
+    }
+    if (colors.isEmpty()) {
+        LC_ERR << "Icons style has no usable colors:" << path;
+        return false;
+    }
+    m_colors.swap(colors);
     return true;
 }
 
-QString LC_IconColorsOptions::loadStyleNameFromFile(const QString& styleName) const {
-    QString absFileName = m_iconOverridesDir;
-    absFileName.append("/").append(styleName);
-
-    auto jsonFile = QFile(absFileName);
-    if (!jsonFile.open(QFile::ReadOnly)) {
-        LC_ERR << "Can't open json file for reading:" << absFileName;
-        return "";
-    }
-    const QJsonDocument doc = QJsonDocument().fromJson(jsonFile.readAll());
-    const QJsonObject obj = doc.object();
-    const QString type = obj.value("type").toString();
-    if (STYLE_FILE_MARK == type) {
-        QString name = obj.value("name").toString();
-        return name;
-    }
-    return "";
+QString LC_IconColorsOptions::loadStyleNameFromFile(const QString& fileName) const {
+    return m_iconOverridesDir.isEmpty() ? QString() : styleNameInFile(QDir(m_iconOverridesDir).filePath(fileName));
 }
 
 QString LC_IconColorsOptions::getNameOfStyleFile(const QString& name) const {
@@ -375,7 +394,9 @@ QString LC_IconColorsOptions::getNameOfStyleFile(const QString& name) const {
 }
 
 bool LC_IconColorsOptions::removeStyle(const QString& styleName) const {
-    const QString absFileName = getNameOfStyleFile(styleName);
+    if (!canModifyUserStyles()) return false;
+    const QString absFileName = findStyleInDirectory(m_iconOverridesDir, styleName);
+    if (absFileName.isEmpty()) return false;
     auto file = QFile(absFileName);
     if (file.exists()) {
         return file.remove();
@@ -384,7 +405,14 @@ bool LC_IconColorsOptions::removeStyle(const QString& styleName) const {
 }
 
 bool LC_IconColorsOptions::saveToFile(const QString& styleName) const {
-    const QString absFileName = getNameOfStyleFile(styleName);
+    if (!canModifyUserStyles() || styleName.trimmed().isEmpty()) return false;
+    QString absFileName = findStyleInDirectory(m_iconOverridesDir, styleName);
+    const bool existingStyle = !absFileName.isEmpty();
+    if (!existingStyle) {
+        QString cleanName = styleName;
+        if (cleanName.remove(REGEXP_STYLE_NAME_CLEANUP).isEmpty()) return false;
+        absFileName = getNameOfStyleFile(styleName);
+    }
     auto jsonFile = QFile(absFileName);
 
     QJsonObject style;
@@ -428,7 +456,8 @@ bool LC_IconColorsOptions::saveToFile(const QString& styleName) const {
     style.insert("settings", settings);
 
     const QJsonDocument doc(style);
-    if (!jsonFile.open(QFile::WriteOnly)) {
+    const auto mode = existingStyle ? QIODevice::WriteOnly : QIODevice::WriteOnly | QIODevice::NewOnly;
+    if (!jsonFile.open(mode)) {
         LC_ERR << "Can't open json file for writing:" << absFileName;
         return false;
     }

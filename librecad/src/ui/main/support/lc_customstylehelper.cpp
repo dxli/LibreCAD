@@ -24,6 +24,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QStyleFactory>
 
@@ -31,6 +32,8 @@
 #include "rs_system.h"
 
 #ifdef Q_OS_WIN
+#include "qc_applicationwindow.h"
+
 #include <windows.h>
 #include <dwmapi.h>
 #endif
@@ -45,15 +48,27 @@ void LC_CustomStyleHelper::loadFromSettings() {
         }
 
         const QString sheet_path = LC_GET_STR("StyleSheet", "");
-        if (LC_GET_BOOL("AllowStyleSheet", true) && loadStyleSheet(sheet_path)) {
-            m_styleSheetPath = sheet_path;
+        if (LC_GET_BOOL("AllowStyleSheet", true)) {
+            if (loadStyleSheet(sheet_path)) {
+                m_styleSheetPath = sheet_path;
+            }
         }
+#ifdef Q_OS_WIN
+        else {
+            updateTitleBarTheme(true);
+        }
+#endif
     }
 }
 
 bool LC_CustomStyleHelper::loadStyleSheet(const QString& path) {
+    constexpr auto bundledPrefix = "bundled:";
     QString resolvedPath = path;
-    if (!resolvedPath.isEmpty() && !QFile::exists(resolvedPath)) {
+    if (path.startsWith(QLatin1String(bundledPrefix))) {
+        resolvedPath = resolveBundledPath(path.mid(int(sizeof("bundled:") - 1)));
+    } else if (!path.isEmpty() && !QFile::exists(path)
+               && QFileInfo(path).fileName() == path) {
+        // Preserve the short-name fallback used by earlier bundled selections.
         resolvedPath = resolveBundledPath(path);
     }
     bool isDark = false;
@@ -71,7 +86,11 @@ bool LC_CustomStyleHelper::loadStyleSheet(const QString& path) {
     else {
         qApp->setStyleSheet("");
         m_styleSheetPath = path;
+#ifdef Q_OS_WIN
+        updateTitleBarTheme(true);
+#else
         updateTitleBarTheme(false);
+#endif
     }
     return false;
 }
@@ -95,12 +114,15 @@ QStringList LC_CustomStyleHelper::getBundledStyleSheets() const {
 }
 
 QString LC_CustomStyleHelper::resolveBundledPath(const QString& name) const {
-    const QString fileName = name.endsWith(".qss") ? name : name + ".qss";
+    if (name.isEmpty() || name == "." || name == ".." || QFileInfo(name).fileName() != name) {
+        return {};
+    }
+    const QString fileName = name.endsWith(".qss", Qt::CaseInsensitive) ? name : name + ".qss";
     const QStringList dirs = RS_System::instance()->getDirectoryList("stylesheets");
     for (const auto& dir : dirs) {
-        const QString fullPath = dir + "/" + fileName;
-        if (QFile::exists(fullPath)) {
-            return fullPath;
+        const QFileInfo file(QDir(dir).filePath(fileName));
+        if (file.isFile()) {
+            return file.absoluteFilePath();
         }
     }
     return {};
@@ -119,25 +141,23 @@ bool LC_CustomStyleHelper::detectDarkStyleSheet(const QByteArray& contents) {
             return bg.lightnessF() < 0.4;
         }
     }
+#ifdef Q_OS_WIN
+    return true;
+#else
     return false;
+#endif
 }
 
-void LC_CustomStyleHelper::updateTitleBarTheme([[maybe_unused]] bool dark) {
+void LC_CustomStyleHelper::updateTitleBarTheme([[maybe_unused]] bool dark) const {
 #ifdef Q_OS_WIN
-    auto *win = qApp->activeWindow();
-    if (!win) {
-        const auto widgets = qApp->topLevelWidgets();
-        for (auto *w : widgets) {
-            if (w->isWindow() && w->isVisible()) {
-                win = w;
-                break;
-            }
+    if (m_appWin) {
+        const BOOL useDark = dark ? TRUE : FALSE;
+        const HWND window = reinterpret_cast<HWND>(m_appWin->winId());
+        // TRUE follows the Windows color mode; FALSE always uses light mode.
+        // Windows 10 used attribute 19 before the public attribute 20.
+        if (FAILED(DwmSetWindowAttribute(window, 20, &useDark, sizeof(useDark)))) {
+            DwmSetWindowAttribute(window, 19, &useDark, sizeof(useDark));
         }
-    }
-    if (win) {
-        BOOL useDark = dark ? TRUE : FALSE;
-        DwmSetWindowAttribute(reinterpret_cast<HWND>(win->winId()),
-                              20, &useDark, sizeof(useDark));
     }
 #endif
 }

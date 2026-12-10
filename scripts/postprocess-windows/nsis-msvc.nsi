@@ -174,6 +174,11 @@ Section "Main Section" SecMain
   ; === Package library parts (DXF) - preserves subfolder structure ===
   SetOutPath "$INSTDIR\resources\library"
   File /nonfatal /r "..\..\librecad\support\library\*.dxf"
+  ; === Bundled stylesheet and icon color themes ===
+  SetOutPath "$INSTDIR\resources\stylesheets"
+  File /r "..\..\librecad\support\stylesheets\*.qss"
+  SetOutPath "$INSTDIR\resources\styling"
+  File /r "..\..\librecad\support\styling\*.lcis"
   ; Registry, shortcuts, uninstaller
   WriteRegStr HKLM "${APPREG}" "" "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"

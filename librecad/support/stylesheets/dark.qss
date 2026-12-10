@@ -289,6 +289,12 @@ QComboBox::drop-down {
     width: 20px;
 }
 
+QComboBox::down-arrow {
+    image: url(:/icons/theme_down.svg);
+    width: 10px;
+    height: 7px;
+}
+
 QComboBox QAbstractItemView {
     background-color: #252526;
     color: #cccccc;
@@ -316,22 +322,30 @@ QCheckBox::indicator,
 QRadioButton::indicator {
     width: 14px;
     height: 14px;
-}
-
-QCheckBox::indicator:unchecked,
-QRadioButton::indicator:unchecked {
-    border: 1px solid #555555;
+    border: 1px solid #777777;
     background-color: #2d2d2d;
 }
 
 QCheckBox::indicator:checked {
-    border: 1px solid #0078d4;
+    border-color: #0078d4;
     background-color: #0078d4;
+    image: url(:/icons/theme_check.svg);
+}
+
+QCheckBox::indicator:indeterminate {
+    border-color: #0078d4;
+    background-color: #0078d4;
+    image: url(:/icons/theme_partial.svg);
+}
+
+QRadioButton::indicator {
+    border-radius: 7px;
 }
 
 QRadioButton::indicator:checked {
-    border: 1px solid #0078d4;
+    border-color: #0078d4;
     background-color: #0078d4;
+    image: url(:/icons/theme_radio.svg);
 }
 
 /* === Group Boxes === */

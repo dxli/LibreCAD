@@ -501,6 +501,8 @@ $layoutResources = Join-Path $layoutDirectory 'resources'
 Copy-SupportTree -Source (Join-Path $resourceDirectory 'fonts') -Destination (Join-Path $layoutResources 'fonts') -Filter '*.lff'
 Copy-SupportTree -Source (Join-Path $resourceDirectory 'patterns') -Destination (Join-Path $layoutResources 'patterns') -Filter '*.dxf'
 Copy-SupportTree -Source (Join-Path $resourceDirectory 'library') -Destination (Join-Path $layoutResources 'library') -Filter '*.dxf'
+Copy-SupportTree -Source (Join-Path $resourceDirectory 'stylesheets') -Destination (Join-Path $layoutResources 'stylesheets') -Filter '*.qss'
+Copy-SupportTree -Source (Join-Path $resourceDirectory 'styling') -Destination (Join-Path $layoutResources 'styling') -Filter '*.lcis'
 
 $pluginsDirectory = Join-Path $buildDirectory 'plugins'
 Copy-PluginModules -Source $pluginsDirectory -Destination (Join-Path $layoutResources 'plugins')
@@ -743,7 +745,7 @@ try {
 
     # Qt ships no PDF module for Windows ARM64, so only x64 carries the PDF image plugin.
     $pdfPaths = if ($Architecture -eq 'x64') { @('Qt6Pdf.dll', 'imageformats\qpdf.dll') } else { @() }
-    foreach ($requiredPath in @('AppxManifest.xml', 'LibreCAD.exe', 'resources.pri', 'Assets\Square150x150Logo.png', 'iconengines\lc_svgiconengine.dll', 'resources\fonts\standard.lff', 'licenses\gpl-2.0.txt', 'licenses\gpl-3.0.txt', 'licenses\qt-third-party.txt', 'licenses\OFL-noto-cjk.txt', 'licenses\readme.md', 'licenses\LICENSE', 'licenses\SOURCE.txt') + $pdfPaths) {
+    foreach ($requiredPath in @('AppxManifest.xml', 'LibreCAD.exe', 'resources.pri', 'Assets\Square150x150Logo.png', 'iconengines\lc_svgiconengine.dll', 'resources\fonts\standard.lff', 'resources\stylesheets\dark.qss', 'resources\styling\Dark.lcis', 'licenses\gpl-2.0.txt', 'licenses\gpl-3.0.txt', 'licenses\qt-third-party.txt', 'licenses\OFL-noto-cjk.txt', 'licenses\readme.md', 'licenses\LICENSE', 'licenses\SOURCE.txt') + $pdfPaths) {
         if (-not (Test-Path -LiteralPath (Join-Path $validationDirectory $requiredPath) -PathType Leaf)) {
             throw "MSIX validation output is missing $requiredPath"
         }

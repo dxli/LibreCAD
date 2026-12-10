@@ -53,6 +53,11 @@ public slots:
     void onStyleChanged(const QString& val);
 protected:
     QString m_currentIconsStyleName;
+    QString m_customStyleSheetPath;
+    QString m_bundledStyleSheetName;
+    QComboBox* m_bundledThemeCombo{nullptr};
+    bool m_updatingStyleSheet{false};
+    void syncBundledThemeSelection();
     LC_IconColorsOptions m_iconColorsOptions;
     QString setComboBoxColor(const QComboBox *combo);
 

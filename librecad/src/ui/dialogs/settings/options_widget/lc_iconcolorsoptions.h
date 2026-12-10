@@ -40,6 +40,8 @@ public:
     void restore();
     bool isIconOverridesChanged() const;
     void getAvailableStyles(QStringList &list) const;
+    void getUserStyles(QStringList &list) const;
+    bool canModifyUserStyles() const;
     void resetToDefaults();
     void apply(const LC_IconColorsOptions &other);
     // Returns true if the active Qt color scheme (or, on Qt < 6.5, the

@@ -40,7 +40,7 @@ public:
     QString resolveBundledPath(const QString& name) const;
 private:
     static bool detectDarkStyleSheet(const QByteArray& contents);
-    static void updateTitleBarTheme(bool dark);
+    void updateTitleBarTheme(bool dark) const;
     QString m_styleSheetPath;
 };
 

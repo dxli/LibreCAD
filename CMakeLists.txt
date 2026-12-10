@@ -2444,7 +2444,8 @@ target_link_libraries (librecad PRIVATE
 )
 
 if(WIN32)
-    target_link_libraries(librecad PRIVATE dwmapi)
+    # The UI helper is part of librecad_lib, which is also linked by tests.
+    target_link_libraries(librecad_lib PUBLIC dwmapi)
 endif()
 
 if(APPLE)
@@ -2898,6 +2899,8 @@ if (BUILD_TESTS)
         librecad/src/ui/dialogs/settings/options_drawing/tests/lc_dlgexportlinetypes_tests.cpp
         librecad/src/ui/dialogs/settings/options_drawing/tests/lc_linetypestab_tests.cpp
         librecad/src/ui/dialogs/settings/options_widget/tests/lc_stylesheetoptiontests.cpp
+        librecad/src/ui/dialogs/settings/options_widget/tests/lc_iconpresettests.cpp
+        librecad/src/ui/dialogs/settings/options_widget/tests/lc_darkthemetests.cpp
         librecad/src/ui/dock_widgets/layers_tree/tests/lc_layertreewidget_tests.cpp
         librecad/src/ui/dock_widgets/layers_tree/tests/lc_layertreemodel_tests.cpp
         librecad/src/plugins/tests/qc_actiongetselect_tests.cpp

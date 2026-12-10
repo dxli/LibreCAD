@@ -1,5 +1,6 @@
 {
-    "name": "Dark by rricajos",
+    "name": "Dark",
+    "author": "rricajos",
     "settings": [
         {
             "colorSvgString": "#cccccc",

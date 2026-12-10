@@ -26,6 +26,12 @@ if [ -d "${SPTDIR}/patterns" ]; then
                 -exec cp {} "${RESOURCEDIR}/patterns" \;
 fi
 cp "${SPTDIR}"/fonts/*.lff* "${RESOURCEDIR}"/fonts
+for resource in stylesheets styling; do
+        if [ -d "${SPTDIR}/${resource}" ]; then
+                mkdir -p "${RESOURCEDIR}/${resource}"
+                cp -R "${SPTDIR}/${resource}/." "${RESOURCEDIR}/${resource}/"
+        fi
+done
 if [ -d "${SPTDIR}/library" ]; then
         find "${SPTDIR}"/library -type d | sed 's:^.*support/::' | xargs -IFILES  mkdir -p "${RESOURCEDIR}"/FILES
         find "${SPTDIR}"/library -type f -iname "*.dxf" | sed 's/^.*support//' | xargs -IFILES  cp "${SPTDIR}"/FILES "${RESOURCEDIR}"/FILES

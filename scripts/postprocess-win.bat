@@ -19,11 +19,15 @@ if not exist "%LC_RESOURCEDIR%\patterns\" (mkdir "%LC_RESOURCEDIR%\patterns")
 if not exist "%LC_RESOURCEDIR%\library\" (mkdir "%LC_RESOURCEDIR%\library")
 if not exist "%LC_RESOURCEDIR%\library\misc\" (mkdir "%LC_RESOURCEDIR%\library\misc")
 if not exist "%LC_RESOURCEDIR%\library\templates\" (mkdir "%LC_RESOURCEDIR%\library\templates")
+if not exist "%LC_RESOURCEDIR%\stylesheets\" (mkdir "%LC_RESOURCEDIR%\stylesheets")
+if not exist "%LC_RESOURCEDIR%\styling\" (mkdir "%LC_RESOURCEDIR%\styling")
 
 if exist "librecad\support\patterns\*.dxf" copy "librecad\support\patterns\*.dxf" "%LC_RESOURCEDIR%\patterns"
 copy "librecad\support\fonts\*.lff" "%LC_RESOURCEDIR%\fonts"
 if exist "librecad\support\library\misc\*.dxf" copy "librecad\support\library\misc\*.dxf" "%LC_RESOURCEDIR%\library\misc"
 if exist "librecad\support\library\templates\*.dxf" copy "librecad\support\library\templates\*.dxf" "%LC_RESOURCEDIR%\library\templates"
+if exist "librecad\support\stylesheets\*.qss" copy "librecad\support\stylesheets\*.qss" "%LC_RESOURCEDIR%\stylesheets"
+if exist "librecad\support\styling\*.lcis" copy "librecad\support\styling\*.lcis" "%LC_RESOURCEDIR%\styling"
 
 
 REM Generate translations

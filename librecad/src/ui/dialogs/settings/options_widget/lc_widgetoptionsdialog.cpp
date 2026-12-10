@@ -31,6 +31,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPixmapCache>
+#include <QSignalBlocker>
 #include <QStatusBar>
 #include <QStyleFactory>
 
@@ -46,21 +47,28 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
     connect(stylesheet_button, &QToolButton::clicked, this, &LC_WidgetOptionsDialog::chooseStyleSheet);
 
     const auto& appWindow = QC_ApplicationWindow::getAppWindow();
-    QStringList bundled = appWindow->getBundledStyleSheets();
-    if (!bundled.isEmpty()) {
+    const QStringList bundled = appWindow->getBundledStyleSheets();
+    auto* stylingLayout = qobject_cast<QGridLayout*>(
+        stylesheet_checkbox->parentWidget()->layout());
+    if (!bundled.isEmpty() && stylingLayout) {
         auto* bundledLabel = new QLabel(tr("Bundled Theme"), this);
-        auto* bundledCombo = new QComboBox(this);
-        bundledCombo->addItem(tr("(none)"));
-        bundledCombo->addItems(bundled);
-        auto* stylingLayout = qobject_cast<QGridLayout*>(
-            stylesheet_checkbox->parentWidget()->layout());
-        if (stylingLayout) {
-            int nextRow = stylingLayout->rowCount();
-            stylingLayout->addWidget(bundledLabel, nextRow, 0);
-            stylingLayout->addWidget(bundledCombo, nextRow, 1);
+        m_bundledThemeCombo = new QComboBox(this);
+        m_bundledThemeCombo->setObjectName("bundledThemeCombo");
+        bundledLabel->setBuddy(m_bundledThemeCombo);
+        m_bundledThemeCombo->addItem(tr("(none)"));
+        m_bundledThemeCombo->addItem(tr("(custom)"));
+        for (const QString& name : bundled) {
+            const QString path = appWindow->resolveBundledStyleSheet(name);
+            if (!path.isEmpty()) {
+                m_bundledThemeCombo->addItem(name, QDir::toNativeSeparators(path));
+            }
         }
-        connect(bundledCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
-                this, &LC_WidgetOptionsDialog::onBundledThemeSelected);
+        const int nextRow = stylingLayout->rowCount();
+        stylingLayout->addWidget(bundledLabel, nextRow, 0);
+        stylingLayout->addWidget(m_bundledThemeCombo, nextRow, 1);
+        auto* iconHint = new QLabel(tr("For the dark theme, choose Dark under Icons Styling."), this);
+        iconHint->setWordWrap(true);
+        stylingLayout->addWidget(iconHint, nextRow + 1, 0, 1, 2);
     }
 
     connect(pbMain, &QToolButton::clicked, this, &LC_WidgetOptionsDialog::onpbMainClicked);
@@ -81,8 +89,32 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
             }
         }
 
-        QString sheet_path = LC_GET_STR("StyleSheet", "");
-        stylesheet_field->setText(sheet_path);
+        const QString sheet_path = LC_GET_STR("StyleSheet", "");
+        if (sheet_path.startsWith(QLatin1String("bundled:"))) {
+            m_bundledStyleSheetName = sheet_path.mid(8);
+            const QString resolved = appWindow->resolveBundledStyleSheet(m_bundledStyleSheetName);
+            stylesheet_field->setText(resolved.isEmpty() ? sheet_path : QDir::toNativeSeparators(resolved));
+        }
+        else {
+            // Older bundled selections were saved as a bare file name. If a
+            // file of that name exists in the working directory it is custom.
+            if (!QFile::exists(sheet_path) && !sheet_path.contains('/') && !sheet_path.contains('\\')) {
+                for (const QString& name : bundled) {
+                    if (sheet_path == name || sheet_path == name + QLatin1String(".qss")) {
+                        const QString resolved = appWindow->resolveBundledStyleSheet(name);
+                        if (!resolved.isEmpty()) {
+                            m_bundledStyleSheetName = name;
+                            stylesheet_field->setText(QDir::toNativeSeparators(resolved));
+                            break;
+                        }
+                    }
+                }
+            }
+            if (m_bundledStyleSheetName.isEmpty()) {
+                m_customStyleSheetPath = sheet_path;
+                stylesheet_field->setText(sheet_path);
+            }
+        }
         // on unless switched off, so a style sheet saved before this checkbox existed stays applied
         stylesheet_checkbox->setChecked(LC_GET_BOOL("AllowStyleSheet", true));
 
@@ -145,6 +177,24 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
     }
     LC_GROUP_END();
 
+    syncBundledThemeSelection();
+    if (m_bundledThemeCombo) {
+        connect(m_bundledThemeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+                this, &LC_WidgetOptionsDialog::onBundledThemeSelected);
+    }
+    connect(stylesheet_field, &QLineEdit::textChanged, this, [this](const QString& path) {
+        if (!m_updatingStyleSheet) {
+            m_bundledStyleSheetName.clear();
+            m_customStyleSheetPath = path;
+            syncBundledThemeSelection();
+        }
+    });
+    connect(stylesheet_checkbox, &QCheckBox::toggled, this, [this](bool) {
+        if (!m_updatingStyleSheet) {
+            syncBundledThemeSelection();
+        }
+    });
+
     bool useClassicalStatusBar = LC_GET_ONE_BOOL("Startup", "UseClassicStatusBar", false);
 
     statusbar_height_spinbox->setEnabled(useClassicalStatusBar);
@@ -165,43 +215,20 @@ LC_WidgetOptionsDialog::LC_WidgetOptionsDialog(QWidget* parent)
 
     connect(tbOverridesDir, &QToolButton::clicked, this, &LC_WidgetOptionsDialog::setIconsOverrideFoler);
 
-    QFile iconsDir(iconsOverrideDir);
-    bool directoryExists = iconsDir.exists();
-
-    bool readingStyleEnabled = directoryExists;
-    bool writingStyleEnabled = directoryExists;
-
-    // fixme - sand - check why here we have false?
-    /*bool readingStyleEnabled = false;
-    bool writingStyleEnabled = false;
-    if (directoryExists){
-        readingStyleEnabled = iconsDir.isReadable();
-        writingStyleEnabled = iconsDir.isWritable();
-    }*/
-
-    lblStyle->setEnabled(readingStyleEnabled);
-    cbIconsStyle->setEnabled(readingStyleEnabled);
-    pbStyleSave->setEnabled(writingStyleEnabled);
-
-    if (readingStyleEnabled){
-        if (!setupStylesCombobox()){
-            cbIconsStyle->setEnabled(false);
-            pbRemoveStyle->setEnabled(false);
-        }
-        else{
-            cbIconsStyle->insertItem(0,"");
-            cbIconsStyle->blockSignals(true);
-            cbIconsStyle->setCurrentIndex(0);
-            cbIconsStyle->blockSignals(false);
-            pbRemoveStyle->setEnabled(true);
-        }
-        connect(cbIconsStyle, &QComboBox::currentTextChanged, this, &LC_WidgetOptionsDialog::onStyleChanged);
+    const bool canWriteStyles = m_iconColorsOptions.canModifyUserStyles();
+    const bool hasStyles = setupStylesCombobox();
+    lblStyle->setEnabled(hasStyles);
+    cbIconsStyle->setEnabled(hasStyles);
+    pbStyleSave->setEnabled(canWriteStyles);
+    QStringList userStyles;
+    m_iconColorsOptions.getUserStyles(userStyles);
+    pbRemoveStyle->setEnabled(canWriteStyles && !userStyles.isEmpty());
+    if (hasStyles) {
+        cbIconsStyle->insertItem(0, "");
+        cbIconsStyle->setCurrentIndex(0);
     }
-
-    if (writingStyleEnabled){
-        connect(pbStyleSave, &QPushButton::clicked, this, &LC_WidgetOptionsDialog::onSaveStylePressed);
-    }
-
+    connect(cbIconsStyle, &QComboBox::currentTextChanged, this, &LC_WidgetOptionsDialog::onStyleChanged);
+    connect(pbStyleSave, &QPushButton::clicked, this, &LC_WidgetOptionsDialog::onSaveStylePressed);
     connect(pbRemoveStyle, &QPushButton::clicked, this, &LC_WidgetOptionsDialog::onRemoveStylePressed);
 
     bool cadSidebarUngrouped = LC_GET_ONE_BOOL("Startup", "CADSideBarUngrouped", false);
@@ -235,11 +262,15 @@ bool LC_WidgetOptionsDialog::setupStylesCombobox() const {
 void LC_WidgetOptionsDialog::updateStylesCombobox(QStringList options) const {
     options.clear();
     m_iconColorsOptions.getAvailableStyles(options);
-    pbRemoveStyle->setEnabled(!options.isEmpty());
+    QStringList userStyles;
+    m_iconColorsOptions.getUserStyles(userStyles);
+    pbRemoveStyle->setEnabled(!userStyles.isEmpty() && m_iconColorsOptions.canModifyUserStyles());
+    const QSignalBlocker blocker(cbIconsStyle);
     cbIconsStyle->clear();
-    for (const auto& style : std::as_const(options)) {
-        cbIconsStyle->addItem(style);
-    }
+    cbIconsStyle->addItem("");
+    cbIconsStyle->addItems(options);
+    cbIconsStyle->setEnabled(!options.isEmpty());
+    lblStyle->setEnabled(!options.isEmpty());
 }
 
 void LC_WidgetOptionsDialog::onSaveStylePressed(){
@@ -248,15 +279,19 @@ void LC_WidgetOptionsDialog::onSaveStylePressed(){
     m_iconColorsOptions.getAvailableStyles(options);
     const auto styleName = LC_InputTextDialog::getText(this, tr("Save Icons Style"), tr("Enter name of icons style:"), options, true, m_currentIconsStyleName, &ok);
     if (ok){
-        m_iconColorsOptions.saveToFile(styleName);
-        updateStylesCombobox(options);
+        if (m_iconColorsOptions.saveToFile(styleName)) {
+            updateStylesCombobox(options);
+        } else {
+            QMessageBox::warning(this, tr("Save Icons Style"),
+                                 tr("Could not save the icon style. Use a name containing English letters or digits, check for a file name conflict, and make sure the folder is writable."));
+        }
     }
 }
 
 void LC_WidgetOptionsDialog::onRemoveStylePressed(){
     bool ok = false;
     QStringList options;
-    m_iconColorsOptions.getAvailableStyles(options);
+    m_iconColorsOptions.getUserStyles(options);
     const auto styleName = LC_InputTextDialog::getText(this, tr("Remove Icons Style"), tr("Select style to remove:"), options, false, m_currentIconsStyleName, &ok);
     if (ok) {
         if (m_iconColorsOptions.removeStyle(styleName)) {
@@ -362,7 +397,9 @@ void LC_WidgetOptionsDialog::accept() {
 
         const auto& appWindow = QC_ApplicationWindow::getAppWindow(); // fixme - avoid static?
 
-        const QString sheet_path = stylesheet_field->text();
+        const QString sheet_path = m_bundledStyleSheetName.isEmpty()
+            ? stylesheet_field->text()
+            : QStringLiteral("bundled:") + m_bundledStyleSheetName;
         const bool allow_sheet = stylesheet_checkbox->isChecked();
         LC_SET("StyleSheet", sheet_path);
         LC_SET("AllowStyleSheet", allow_sheet);
@@ -483,21 +520,55 @@ void LC_WidgetOptionsDialog::applyIconColors(){
     QApplication::processEvents();
 }
 
-void LC_WidgetOptionsDialog::onBundledThemeSelected(int index) {
-    if (index <= 0) {
+void LC_WidgetOptionsDialog::syncBundledThemeSelection() {
+    if (!m_bundledThemeCombo) {
         return;
     }
-    auto* combo = qobject_cast<QComboBox*>(sender());
-    if (!combo) return;
-    const QString name = combo->currentText();
-    stylesheet_field->setText(name + ".qss");
-    stylesheet_checkbox->setChecked(true);
+    int index = 0;
+    if (stylesheet_checkbox->isChecked()) {
+        index = 1;
+        if (!m_bundledStyleSheetName.isEmpty()) {
+            for (int i = 2; i < m_bundledThemeCombo->count(); ++i) {
+                if (m_bundledThemeCombo->itemText(i) == m_bundledStyleSheetName) {
+                    index = i;
+                    break;
+                }
+            }
+        }
+    }
+    const QSignalBlocker blocker(m_bundledThemeCombo);
+    m_bundledThemeCombo->setCurrentIndex(index);
+}
+
+void LC_WidgetOptionsDialog::onBundledThemeSelected(int index) {
+    if (!m_bundledThemeCombo || index < 0 || index >= m_bundledThemeCombo->count()) {
+        return;
+    }
+    m_updatingStyleSheet = true;
+    if (index == 0) {
+        // Keep the saved path when disabling the style sheet (issue #2297).
+        stylesheet_checkbox->setChecked(false);
+    }
+    else if (index == 1) {
+        m_bundledStyleSheetName.clear();
+        stylesheet_field->setText(m_customStyleSheetPath);
+        stylesheet_checkbox->setChecked(true);
+    }
+    else {
+        m_bundledStyleSheetName = m_bundledThemeCombo->itemText(index);
+        stylesheet_field->setText(m_bundledThemeCombo->itemData(index).toString());
+        stylesheet_checkbox->setChecked(true);
+    }
+    m_updatingStyleSheet = false;
 }
 
 void LC_WidgetOptionsDialog::chooseStyleSheet(){
     const QString path = QFileDialog::getOpenFileName(this, tr("Select Style Sheet"), QString(), tr("Qt Style Sheets (*.qss);;All Files (*)"));
     if (!path.isEmpty()){
-        stylesheet_field->setText(QDir::toNativeSeparators(path));
+        m_bundledStyleSheetName.clear();
+        m_customStyleSheetPath = QDir::toNativeSeparators(path);
+        stylesheet_field->setText(m_customStyleSheetPath);
         stylesheet_checkbox->setChecked(true);
+        syncBundledThemeSelection();
     }
 }

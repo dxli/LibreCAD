@@ -42,6 +42,12 @@ if [ -d "$SCRIPTDIR/../librecad/support/patterns" ]; then
 		-exec cp {} "$RESOURCEDIR/patterns/" \;
 fi
 cp "$SCRIPTDIR/../librecad/support/fonts/"*.lff "$RESOURCEDIR/fonts/"
+for resource in stylesheets styling; do
+	if [ -d "$SCRIPTDIR/../librecad/support/$resource" ]; then
+		mkdir -p "$RESOURCEDIR/$resource"
+		cp -R "$SCRIPTDIR/../librecad/support/$resource/." "$RESOURCEDIR/$resource/"
+	fi
+done
 if [ -d "$SCRIPTDIR/../librecad/support/library" ]; then
 	cp -r "$SCRIPTDIR/../librecad/support/library/" "$RESOURCEDIR/library/"
 fi

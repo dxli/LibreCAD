@@ -1,5 +1,9 @@
 <RCC>
     <qresource prefix="/icons">
+        <file>theme_check.svg</file>
+        <file>theme_partial.svg</file>
+        <file>theme_radio.svg</file>
+        <file>theme_down.svg</file>
         <file alias="add.lci">add.svg</file>
         <file alias="align_as_group.lci">align_as_group.svg</file>
         <file alias="align_one.lci">align_one.svg</file>
