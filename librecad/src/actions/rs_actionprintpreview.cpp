@@ -62,14 +62,10 @@ RS_ActionPrintPreview::RS_ActionPrintPreview(RS_EntityContainer& container,
     RS_SETTINGS->endGroup();
 
     setPaperScaleFixed(fixed);
-    const double scale = graphic->getPaperScale();
-    // Older files have no mode marker. Retain a plausible non-default layout;
-    // new files carry an explicit mode even when the layout equals the defaults.
-    const bool legacyLayout = graphic->getPrintLayoutMode() < 0 && scale >= 1.0e-6
-            && (std::abs(scale - 1.0) > RS_TOLERANCE
-                || graphic->getPaperInsertionBase().distanceTo(RS_Vector(0.0, 0.0)) > RS_TOLERANCE);
-    if (!fixed && (scale < 1.0e-6 || (graphic->getPrintLayoutMode() != 1 && !legacyLayout))) {
-        fit(false);
+    // A fitted drawing also has $PSVPSCALE and $PINSBASE. Only an explicit
+    // preview edit opts out of fitting when the scale is unlocked.
+    if (!fixed && !graphic->hasManualPrintLayout()) {
+        fit();
     }
     showOptions();
 }
@@ -79,6 +75,11 @@ RS_ActionPrintPreview::~RS_ActionPrintPreview()=default;
 void RS_ActionPrintPreview::init(int status) {
     RS_ActionInterface::init(status);
     showOptions();
+}
+
+void RS_ActionPrintPreview::markManualLayout() {
+    graphic->setManualPrintLayout(true);
+    graphic->setModified(true);
 }
 
 void RS_ActionPrintPreview::mouseMoveEvent(QMouseEvent* e) {
@@ -91,17 +92,13 @@ void RS_ActionPrintPreview::mouseMoveEvent(QMouseEvent* e) {
 		// if Ctrl is pressed the paper moves only vertically
 		if (e->modifiers() & Qt::ControlModifier)
 			pPoints->v2.x = pPoints->v1.x;
-        if (graphic) {
+        if (graphic && pPoints->v1 != pPoints->v2) {
             RS_Vector pinsbase = graphic->getPaperInsertionBase();
 
             double scale = graphic->getPaperScale();
 
-			const RS_Vector base = pinsbase-pPoints->v2*scale+pPoints->v1*scale;
-            if (base.distanceTo(pinsbase) > RS_TOLERANCE) {
-                graphic->setPaperInsertionBase(base);
-                graphic->setPrintLayoutMode(1);
-                graphic->setModified(true);
-            }
+			graphic->setPaperInsertionBase(pinsbase-pPoints->v2*scale+pPoints->v1*scale);
+            markManualLayout();
         }
 		pPoints->v1 = pPoints->v2;
         graphicView->redraw(RS2::RedrawGrid); // DRAW Grid also draws paper, background items
@@ -159,8 +156,7 @@ void RS_ActionPrintPreview::coordinateEvent(RS_CoordinateEvent* e) {
 
     if (mouse.magnitude() > RS_TOLERANCE) {
         graphic->setPaperInsertionBase(pinsbase-mouse);
-        graphic->setPrintLayoutMode(1);
-        graphic->setModified(true);
+        markManualLayout();
     }
     graphicView->redraw(RS2::RedrawGrid); // DRAW Grid also draws paper, background items
 
@@ -270,21 +266,16 @@ void RS_ActionPrintPreview::center() {
     if (graphic) {
         const RS_Vector oldBase = graphic->getPaperInsertionBase();
         graphic->centerToPage();
-        if (oldBase.distanceTo(graphic->getPaperInsertionBase()) > RS_TOLERANCE) {
-            graphic->setPrintLayoutMode(1);
-            graphic->setModified(true);
-        }
+        if (graphic->getPaperInsertionBase() != oldBase)
+            markManualLayout();
         graphicView->zoomPage();
         graphicView->redraw();
     }
 }
 
 
-void RS_ActionPrintPreview::fit(bool userAction) {
+void RS_ActionPrintPreview::fit() {
     if (graphic) {
-        const double oldScale = graphic->getPaperScale();
-        const RS_Vector oldBase = graphic->getPaperInsertionBase();
-        const int oldMode = graphic->getPrintLayoutMode();
         const RS_Vector paperSize=RS_Units::convert(graphic->getPaperSize(), getUnit(), RS2::Millimeter);
 
         if(std::abs(paperSize.x) < 10.|| std::abs(paperSize.y) < 10.) {
@@ -302,12 +293,9 @@ void RS_ActionPrintPreview::fit(bool userAction) {
         //only zoomPage when scale changed
         //        }
         graphic->centerToPage();
-        if (userAction) {
-            graphic->setPrintLayoutMode(0);
-            if (oldMode != 0 || std::abs(oldScale - graphic->getPaperScale()) > RS_TOLERANCE
-                || oldBase.distanceTo(graphic->getPaperInsertionBase()) > RS_TOLERANCE) {
-                graphic->setModified(true);
-            }
+        if (graphic->hasManualPrintLayout()) {
+            graphic->setManualPrintLayout(false);
+            graphic->setModified(true);
         }
         graphicView->zoomPage();
         graphicView->redraw();
@@ -316,14 +304,13 @@ void RS_ActionPrintPreview::fit(bool userAction) {
 
 bool RS_ActionPrintPreview::setScale(double f, bool autoZoom) {
     if (graphic) {
-        if (graphic->getPaperScaleFixed()) {
+        if (graphic->getPaperScaleFixed() || !std::isfinite(f) || f < 1.0e-6) {
             return false;
         }
-        if(std::abs(f - graphic->getPaperScale()) < RS_TOLERANCE )
+        if (graphic->hasManualPrintLayout() && std::abs(f - graphic->getPaperScale()) < RS_TOLERANCE)
             return false;
         graphic->setPaperScale(f);
-        graphic->setPrintLayoutMode(1);
-        graphic->setModified(true);
+        markManualLayout();
 //        graphic->centerToPage();
         if(autoZoom) graphicView->zoomPage();
         graphicView->redraw();
@@ -396,12 +383,12 @@ void RS_ActionPrintPreview::calcPagesNum() {
             return;
         }
 
-        graphic->setPagesNum(pX, pY);
-        graphic->centerToPage();
-        graphic->setPrintLayoutMode(1);
-        graphic->setModified(true);
-        graphicView->zoomPage();
-        graphicView->redraw();
+        if ((pX > 0 && pX != graphic->getPagesNumHoriz()) ||
+            (pY > 0 && pY != graphic->getPagesNumVert())) {
+            graphic->setPagesNum(pX, pY);
+            markManualLayout();
+        }
+        center();
     }
 }
 

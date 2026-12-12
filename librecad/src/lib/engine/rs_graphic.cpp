@@ -188,7 +188,7 @@ void RS_Graphic::newDoc() {
     RS_DEBUG->print("RS_Graphic::newDoc");
 
     clear();
-    printLayoutMode = 0;
+    manualPrintLayout = false;
 
     clearLayers();
     clearBlocks();
@@ -501,7 +501,6 @@ bool RS_Graphic::loadTemplate(const QString &filename, RS2::FormatType type) {
 
     // clean all:
     newDoc();
-    printLayoutMode = -1;
 
     // import template file:
     ret = RS_FileIO::instance()->fileImport(*this, filename, type);
@@ -537,7 +536,6 @@ bool RS_Graphic::open(const QString &filename, RS2::FormatType type) {
 
     // clean all:
     newDoc();
-    printLayoutMode = -1;
 
     // import file:
     ret = RS_FileIO::instance()->fileImport(*this, filename, type);

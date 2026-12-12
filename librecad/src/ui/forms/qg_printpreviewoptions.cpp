@@ -162,7 +162,6 @@ void QG_PrintPreviewOptions::setScaleFixed(bool fixed)
 }
 
 void QG_PrintPreviewOptions::setAction(RS_ActionInterface* a, bool update) {
-    const QSignalBlocker blocker(ui->cbScale);
 
     if (a && a->rtti()==RS2::ActionFilePrintPreview) {
         action = static_cast<RS_ActionPrintPreview*>(a);
@@ -182,10 +181,7 @@ void QG_PrintPreviewOptions::setAction(RS_ActionInterface* a, bool update) {
                 updateDisabled=true;
                 setScaleFixed(true);
             }else{
-                double currScale = action->getScale();
-                if(  currScale > RS_TOLERANCE)
-                    scale (currScale);
-                else
+                if (action->getScale() <= RS_TOLERANCE)
                     fit();
                 updateScaleBox();
                 setScaleFixed(false);
@@ -280,7 +276,7 @@ void QG_PrintPreviewOptions::scale(const QString& s0) {
         s=s0;
     }
     //    std::cout<<"QG_PrintPreviewOptions::scale(const QString& s): s="<<qPrintable(s)<<std::endl;
-    double factor(1.);
+    double factor = 0.;
 
     if (s.contains(':')) {
         // ratio like '1:2'
@@ -336,7 +332,6 @@ void QG_PrintPreviewOptions::updateScaleBox(){
 }
 
 void QG_PrintPreviewOptions::updateScaleBox(double f){
-    const QSignalBlocker blocker(ui->cbScale);
     //    std::cout<<"void QG_PrintPreviewOptions::updateScaleBox() f="<<f<<std::endl;
     int i;
     for(i=0;i<ui->cbScale->count();i++){

@@ -71,7 +71,7 @@ public:
 	void updateMouseCursor() override;
 
     void center();
-    void fit(bool userAction = true);
+    void fit();
     bool setScale(double f, bool autoZoom = true);
 	double getScale() const;
     void printWarning(const QString& s);
@@ -87,6 +87,7 @@ public:
     std::unique_ptr<QG_PrintPreviewOptions>& getOption();
 
 private:
+    void markManualLayout();
 
     bool hasOptions = false;
     bool m_bPaperOffset = false;

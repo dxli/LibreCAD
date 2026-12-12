@@ -2139,10 +2139,9 @@ void RS_FilterDXFRW::writeObjects() {
     ps.marginTop = graphic->getMarginTop();
     ps.marginRight = graphic->getMarginRight();
     ps.marginBottom = graphic->getMarginBottom();
-    if (graphic->getPrintLayoutMode() >= 0) {
-        ps.extData.push_back(new DRW_Variant(1001, std::string("LibreCad")));
-        ps.extData.push_back(new DRW_Variant(1000, std::string("PrintLayoutMode")));
-        ps.extData.push_back(new DRW_Variant(1070, graphic->getPrintLayoutMode()));
+    if (graphic->hasManualPrintLayout()) {
+        ps.extData.push_back(new DRW_Variant(1001, "LibreCad"));
+        ps.extData.push_back(new DRW_Variant(1000, "ManualPrintLayout"));
     }
     dxfW->writePlotSettings(&ps);
 }
@@ -3375,16 +3374,14 @@ void RS_FilterDXFRW::addPlotSettings(const DRW_PlotSettings *data) {
     graphic->setPagesNum(QString::fromStdString(data->plotViewName));
     graphic->setMargins(data->marginLeft, data->marginTop,
                         data->marginRight, data->marginBottom);
-    for (size_t i = 0; i + 2 < data->extData.size(); ++i) {
-        auto* app = data->extData[i];
-        auto* key = data->extData[i + 1];
-        auto* value = data->extData[i + 2];
+    for (size_t i = 1; i < data->extData.size(); ++i) {
+        auto* app = data->extData[i - 1];
+        auto* tag = data->extData[i];
         if (app && app->code() == 1001 && app->type() == DRW_Variant::STRING
-            && *app->content.s == "LibreCad" && key && key->code() == 1000
-            && key->type() == DRW_Variant::STRING && *key->content.s == "PrintLayoutMode"
-            && value && value->code() == 1070 && value->type() == DRW_Variant::INTEGER
-            && (value->content.i == 0 || value->content.i == 1)) {
-            graphic->setPrintLayoutMode(value->content.i);
+            && *app->content.s == "LibreCad" && tag && tag->code() == 1000
+            && tag->type() == DRW_Variant::STRING && *tag->content.s == "ManualPrintLayout") {
+            const double scale = graphic->getPaperScale();
+            graphic->setManualPrintLayout(qIsFinite(scale) && scale >= 1.0e-6);
             break;
         }
     }
