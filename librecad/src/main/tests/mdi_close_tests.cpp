@@ -14,6 +14,7 @@
 #include "rs_dialogfactory.h"
 #include "rs_fontlist.h"
 #include "rs_graphic.h"
+#include "rs_line.h"
 #include "rs_patternlist.h"
 #include "rs_settings.h"
 #include "rs_system.h"
@@ -232,11 +233,20 @@ private slots:
         window->slotFilePrintPreview(true);
         QC_MDIWindow* preview = window->getMDIWindow();
         QVERIFY(preview != nullptr && preview != drawing);
+        QVERIFY(!graphic->isModified());
         auto* action = dynamic_cast<RS_ActionPrintPreview*>(preview->getGraphicView()->getDefaultAction());
         QVERIFY(action != nullptr);
         QVERIFY(action->setScale(0.5, false));
-        graphic->setPaperInsertionBase(RS_Vector(12.0, 34.0));
         QVERIFY(graphic->isModified());
+        graphic->setModified(false);
+        QMouseEvent press(QEvent::MouseButtonPress, QPointF(50, 50), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent move(QEvent::MouseMove, QPointF(80, 75), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(80, 75), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        action->mousePressEvent(&press);
+        action->mouseMoveEvent(&move);
+        action->mouseReleaseEvent(&release);
+        QVERIFY(graphic->isModified());
+        const RS_Vector savedBase = graphic->getPaperInsertionBase();
 
         window->slotFilePrintPreview(false);
         deleteClosedWindows();
@@ -249,14 +259,78 @@ private slots:
         RS_Graphic reopened;
         QVERIFY(reopened.open(path, RS2::FormatDXFRW));
         QCOMPARE(reopened.getPaperScale(), 0.5);
-        QCOMPARE(reopened.getPaperInsertionBase(), RS_Vector(12.0, 34.0));
+        QCOMPARE(reopened.getPaperInsertionBase(), savedBase);
+        QCOMPARE(reopened.getPrintLayoutMode(), 1);
 
         window->slotFilePrintPreview(true);
         preview = window->getMDIWindow();
         QVERIFY(preview != nullptr && preview != drawing);
         QCOMPARE(graphic->getPaperScale(), 0.5);
-        QCOMPARE(graphic->getPaperInsertionBase(), RS_Vector(12.0, 34.0));
+        QCOMPARE(graphic->getPaperInsertionBase(), savedBase);
         graphic->setModified(false);
+        window->slotFilePrintPreview(false);
+        deleteClosedWindows();
+
+        window->slotFileCloseAll();
+        window->slotFileOpen(path, RS2::FormatDXFRW);
+        drawing = window->getMDIWindow();
+        QVERIFY(drawing != nullptr);
+        graphic = drawing->getGraphic();
+        window->slotFilePrintPreview(true);
+        QCOMPARE(graphic->getPaperScale(), 0.5);
+        QCOMPARE(graphic->getPaperInsertionBase(), savedBase);
+        QVERIFY(!graphic->isModified());
+        window->slotFilePrintPreview(false);
+        deleteClosedWindows();
+    }
+
+    void printPreviewAutomaticAndDefaultManualLayouts()
+    {
+        {
+            auto guard = RS_SETTINGS->beginGroupGuard("/PrintPreview");
+            RS_SETTINGS->writeEntry("/PrintScaleFixed", 0);
+        }
+        QC_MDIWindow* drawing = window->slotFileNew();
+        RS_Graphic* graphic = drawing->getGraphic();
+        auto* firstLine = new RS_Line(graphic, RS_LineData({0, 0}, {100, 100}));
+        firstLine->setLayer(graphic->findLayer("0"));
+        graphic->addEntity(firstLine);
+        graphic->calculateBorders();
+        graphic->setModified(false);
+        QVERIFY(!graphic->isModified());
+        window->slotFilePrintPreview(true);
+        QVERIFY(!graphic->isModified());
+        const double firstScale = graphic->getPaperScale();
+        window->slotFilePrintPreview(false);
+        deleteClosedWindows();
+        auto* secondLine = new RS_Line(graphic, RS_LineData({0, 0}, {200, 200}));
+        secondLine->setLayer(graphic->findLayer("0"));
+        graphic->addEntity(secondLine);
+        graphic->calculateBorders();
+        window->slotFilePrintPreview(true);
+        QVERIFY(graphic->getPaperScale() < firstScale);
+        const QString autoPath = files.filePath("automatic_layout.dxf");
+        QVERIFY(graphic->saveAs(autoPath, RS2::FormatDXFRW, true));
+        RS_Graphic automatic;
+        QVERIFY(automatic.open(autoPath, RS2::FormatDXFRW));
+        QCOMPARE(automatic.getPrintLayoutMode(), 0);
+        auto* action = dynamic_cast<RS_ActionPrintPreview*>(window->getMDIWindow()->getGraphicView()->getDefaultAction());
+        QVERIFY(action != nullptr);
+        QVERIFY(action->setScale(1.0, false));
+        graphic->setPaperInsertionBase({0, 0});
+        const QString path = files.filePath("default_layout.dxf");
+        QVERIFY(graphic->saveAs(path, RS2::FormatDXFRW, true));
+        window->slotFilePrintPreview(false);
+        deleteClosedWindows();
+        window->slotFileCloseAll();
+        window->slotFileOpen(path, RS2::FormatDXFRW);
+        drawing = window->getMDIWindow();
+        QVERIFY(drawing != nullptr);
+        graphic = drawing->getGraphic();
+        window->slotFilePrintPreview(true);
+        QCOMPARE(graphic->getPaperScale(), 1.0);
+        QCOMPARE(graphic->getPaperInsertionBase(), RS_Vector(0, 0));
+        QVERIFY(!graphic->isModified());
         window->slotFilePrintPreview(false);
         deleteClosedWindows();
     }

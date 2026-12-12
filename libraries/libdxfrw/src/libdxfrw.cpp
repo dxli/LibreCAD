@@ -2978,6 +2978,9 @@ bool dxfRW::writePlotSettings(DRW_PlotSettings *ent) {
     writer->writeDouble(41, ent->marginBottom);
     writer->writeDouble(42, ent->marginRight);
     writer->writeDouble(43, ent->marginTop);
+    if (!ent->extData.empty()) {
+        writeExtData(ent->extData);
+    }
     return true;
 }
 

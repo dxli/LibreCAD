@@ -71,7 +71,7 @@ public:
 	void updateMouseCursor() override;
 
     void center();
-    void fit();
+    void fit(bool userAction = true);
     bool setScale(double f, bool autoZoom = true);
 	double getScale() const;
     void printWarning(const QString& s);

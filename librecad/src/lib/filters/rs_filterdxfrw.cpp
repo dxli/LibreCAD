@@ -2139,6 +2139,11 @@ void RS_FilterDXFRW::writeObjects() {
     ps.marginTop = graphic->getMarginTop();
     ps.marginRight = graphic->getMarginRight();
     ps.marginBottom = graphic->getMarginBottom();
+    if (graphic->getPrintLayoutMode() >= 0) {
+        ps.extData.push_back(new DRW_Variant(1001, std::string("LibreCad")));
+        ps.extData.push_back(new DRW_Variant(1000, std::string("PrintLayoutMode")));
+        ps.extData.push_back(new DRW_Variant(1070, graphic->getPrintLayoutMode()));
+    }
     dxfW->writePlotSettings(&ps);
 }
 
@@ -3370,6 +3375,19 @@ void RS_FilterDXFRW::addPlotSettings(const DRW_PlotSettings *data) {
     graphic->setPagesNum(QString::fromStdString(data->plotViewName));
     graphic->setMargins(data->marginLeft, data->marginTop,
                         data->marginRight, data->marginBottom);
+    for (size_t i = 0; i + 2 < data->extData.size(); ++i) {
+        auto* app = data->extData[i];
+        auto* key = data->extData[i + 1];
+        auto* value = data->extData[i + 2];
+        if (app && app->code() == 1001 && app->type() == DRW_Variant::STRING
+            && *app->content.s == "LibreCad" && key && key->code() == 1000
+            && key->type() == DRW_Variant::STRING && *key->content.s == "PrintLayoutMode"
+            && value && value->code() == 1070 && value->type() == DRW_Variant::INTEGER
+            && (value->content.i == 0 || value->content.i == 1)) {
+            graphic->setPrintLayoutMode(value->content.i);
+            break;
+        }
+    }
 }
 
 /**
