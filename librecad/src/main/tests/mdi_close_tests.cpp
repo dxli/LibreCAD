@@ -7,6 +7,7 @@
 #include "qc_mdiwindow.h"
 #include "qg_exitdialog.h"
 #include "qg_graphicview.h"
+#include "rs_actionprintpreview.h"
 #include "rs_block.h"
 #include "rs_blocklist.h"
 #include "rs_debug.h"
@@ -212,6 +213,52 @@ private slots:
         // the drawing, and the DXF writer reads that view.
         QCOMPARE(drawing->getGraphic()->getGraphicView(),
                  static_cast<RS_GraphicView*>(drawing->getGraphicView()));
+    }
+
+    // Issue #3358: custom scale and paper placement belong to the drawing. A new preview
+    // must retain them, and changing them must make Save write the DXF header variables.
+    void printPreviewKeepsSavedScaleAndPlacement()
+    {
+        QC_MDIWindow* drawing = window->slotFileNew();
+        RS_Graphic* graphic = drawing->getGraphic();
+        const QString path = files.filePath("print_preview.dxf");
+        QVERIFY(graphic->saveAs(path, RS2::FormatDXFRW, true));
+        QVERIFY(!graphic->isModified());
+
+        {
+            auto guard = RS_SETTINGS->beginGroupGuard("/PrintPreview");
+            RS_SETTINGS->writeEntry("/PrintScaleFixed", 0);
+        }
+        window->slotFilePrintPreview(true);
+        QC_MDIWindow* preview = window->getMDIWindow();
+        QVERIFY(preview != nullptr && preview != drawing);
+        auto* action = dynamic_cast<RS_ActionPrintPreview*>(preview->getGraphicView()->getDefaultAction());
+        QVERIFY(action != nullptr);
+        QVERIFY(action->setScale(0.5, false));
+        graphic->setPaperInsertionBase(RS_Vector(12.0, 34.0));
+        QVERIFY(graphic->isModified());
+
+        window->slotFilePrintPreview(false);
+        deleteClosedWindows();
+
+        bool cancelled = false;
+        QVERIFY(drawing->slotFileSave(cancelled));
+        QVERIFY(!cancelled);
+        QVERIFY(!graphic->isModified());
+
+        RS_Graphic reopened;
+        QVERIFY(reopened.open(path, RS2::FormatDXFRW));
+        QCOMPARE(reopened.getPaperScale(), 0.5);
+        QCOMPARE(reopened.getPaperInsertionBase(), RS_Vector(12.0, 34.0));
+
+        window->slotFilePrintPreview(true);
+        preview = window->getMDIWindow();
+        QVERIFY(preview != nullptr && preview != drawing);
+        QCOMPARE(graphic->getPaperScale(), 0.5);
+        QCOMPARE(graphic->getPaperInsertionBase(), RS_Vector(12.0, 34.0));
+        graphic->setModified(false);
+        window->slotFilePrintPreview(false);
+        deleteClosedWindows();
     }
 
     void closingADrawingDeletesItsPreviewAndBlockEditor()

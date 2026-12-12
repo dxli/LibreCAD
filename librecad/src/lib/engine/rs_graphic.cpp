@@ -807,7 +807,13 @@ RS_Vector RS_Graphic::getPaperInsertionBase() {
  * Sets the PINSBASE variable.
  */
 void RS_Graphic::setPaperInsertionBase(const RS_Vector& p) {
-    addVariable("$PINSBASE", p, 10);
+    const bool changed = getPaperInsertionBase().distanceTo(p) > RS_TOLERANCE;
+    if (!getVariableDict().contains("$PINSBASE") || changed) {
+        addVariable("$PINSBASE", p, 10);
+        if (changed) {
+            setModified(true);
+        }
+    }
 }
 
 
@@ -840,8 +846,12 @@ RS_Vector RS_Graphic::getPaperSize() {
  * Sets a new paper size.
  */
 void RS_Graphic::setPaperSize(const RS_Vector& s) {
+    const bool changed = getPaperSize().distanceTo(s) > RS_TOLERANCE;
     addVariable("$PLIMMIN", RS_Vector(0.0,0.0), 10);
     addVariable("$PLIMMAX", s, 10);
+    if (changed) {
+        setModified(true);
+    }
     //set default paper size
     RS_Vector def = RS_Units::convert(s,
                                      getUnit(), RS2::Millimeter);
@@ -921,7 +931,13 @@ double RS_Graphic::getPaperScale() const {
  * Sets a new scale factor for the paper space.
  */
 void RS_Graphic::setPaperScale(double s) {
-    if(paperScaleFixed==false) addVariable("$PSVPSCALE", s, 40);
+    const bool changed = std::abs(s - getPaperScale()) > RS_TOLERANCE;
+    if (paperScaleFixed == false && (!getVariableDict().contains("$PSVPSCALE") || changed)) {
+        addVariable("$PSVPSCALE", s, 40);
+        if (changed) {
+            setModified(true);
+        }
+    }
 }
 
 

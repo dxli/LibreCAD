@@ -61,11 +61,14 @@ RS_ActionPrintPreview::RS_ActionPrintPreview(RS_EntityContainer& container,
     bool fixed = (RS_SETTINGS->readNumEntry("/PrintScaleFixed", 0) != 0);
     RS_SETTINGS->endGroup();
 
-    // A fixed scale and insertion base are drawing settings.  Lock them
-    // before any automatic fitting so reopening preview cannot overwrite
-    // $PSVPSCALE or $PINSBASE.
+    // A manual scale or print offset is stored in the drawing's DXF header. Keep it across
+    // previews; fit only an untouched layout unless the user fixed the scale.
     setPaperScaleFixed(fixed);
-    if (!fixed) {
+    // New drawings start with the DXF defaults. A non-default scale or insertion base is a
+    // saved layout and must not be replaced every time print preview is opened.
+    const bool hasSavedLayout = std::abs(graphic->getPaperScale() - 1.0) > RS_TOLERANCE
+            || graphic->getPaperInsertionBase().distanceTo(RS_Vector(0.0, 0.0)) > RS_TOLERANCE;
+    if (!fixed && !hasSavedLayout) {
         fit();
     }
     showOptions();
