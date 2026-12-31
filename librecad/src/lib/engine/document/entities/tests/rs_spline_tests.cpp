@@ -1308,7 +1308,49 @@ TEST_CASE("RS_Spline evaluates a close line span and a tiny unrepresentable deri
         CHECK(spline.count() > 0);
         REQUIRE(spline.entityAt(0) != nullptr);
         CHECK(compareVector(spline.entityAt(0)->getStartpoint(), RS_Vector{0.0, 0.0}, 1e-12));
+        REQUIRE(spline.entityAt(spline.count() - 1) != nullptr);
+        CHECK(compareVector(spline.entityAt(spline.count() - 1)->getEndpoint(), RS_Vector{1.0, 0.0}, 1e-12));
+        CHECK(spline.getMin().distanceTo({0.0, 0.0}) < 1e-12);
+        CHECK(spline.getMax().distanceTo({1.0, 0.0}) < 1e-12);
+        std::vector<RS_Vector> stroke;
+        spline.fillStrokePoints(8, stroke);
+        REQUIRE(stroke.size() == 9);
+        CHECK(compareVector(stroke.front(), RS_Vector{0.0, 0.0}, 1e-12));
+        CHECK(compareVector(stroke.back(), RS_Vector{1.0, 0.0}, 1e-12));
+        double distance = 0.0;
+        CHECK(compareVector(spline.getNearestPointOnEntity({0.5, 0.1}, true, &distance),
+                            RS_Vector{0.5, 0.0}, 1e-9));
+        CHECK(distance == Approx(0.1).margin(1e-9));
     }
+}
+
+TEST_CASE("RS_Spline close-knot consumers keep endpoints bounds stroke and nearest point",
+          "[RS_Spline][close-knot]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {1, 2}, {2, -1}, {3, 1}, {4, 0}},
+                                 {0, 0, 0, 0, 1e-12, 1, 1, 1, 1});
+    REQUIRE(cubic.validate());
+    CHECK(cubic.count() > 0);
+    CHECK(compareVector(cubic.getStartpoint(), RS_Vector{0.0, 0.0}, 1e-12));
+    CHECK(compareVector(cubic.getEndpoint(), RS_Vector{4.0, 0.0}, 1e-12));
+    CHECK(cubic.getMin().x <= 0.0);
+    CHECK(cubic.getMax().x >= 4.0);
+    std::vector<RS_Vector> stroke;
+    cubic.fillStrokePoints(8, stroke);
+    REQUIRE(stroke.size() == 9);
+    CHECK(compareVector(stroke.front(), RS_Vector{0.0, 0.0}, 1e-12));
+    CHECK(compareVector(stroke.back(), RS_Vector{4.0, 0.0}, 1e-12));
+
+    RS_Spline line = makeSpline(1, {{0, 0}, {1, 0}}, {0, 0, 1e-12, 1e-12});
+    REQUIRE(line.validate());
+    CHECK(line.count() > 0);
+    stroke.clear();
+    line.fillStrokePoints(8, stroke);
+    REQUIRE(stroke.size() == 9);
+    CHECK(compareVector(stroke.front(), RS_Vector{0.0, 0.0}, 1e-12));
+    CHECK(compareVector(stroke.back(), RS_Vector{1.0, 0.0}, 1e-12));
+    double distance = 0.0;
+    CHECK(compareVector(line.getNearestPointOnEntity({0.5, 0.1}, true, &distance),
+                        RS_Vector{0.5, 0.0}, 1e-9));
 }
 
 // ---------------------------------------------------------------------------

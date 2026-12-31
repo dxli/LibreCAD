@@ -984,3 +984,56 @@ TEST_CASE("Tangent-constrained quadratic fit SPLINE preserves DXF fit data and D
     }
   }
 }
+
+TEST_CASE("A close representable spline knot survives DXF import and reopen",
+          "[dxf][filter][spline][close-knot]") {
+  ensureSettings();
+
+  SplineRecord line;
+  line.m_flags = 8;
+  line.m_degree = 1;
+  line.m_controlPoints = {{0.0, 0.0}, {1.0, 0.0}};
+  line.m_knots = {0.0, 0.0, 1e-12, 1e-12};
+  line.m_weights = {1.0, 1.0};
+
+  RS_Graphic imported;
+  importDxf(imported, line, "close_knot_line");
+  RS_Spline *importedLine = onlySpline(imported);
+  REQUIRE(importedLine->validate());
+  REQUIRE(importedLine->getData().knotslist.size() == line.m_knots.size());
+  for (size_t i = 0; i < line.m_knots.size(); ++i)
+    CHECK(importedLine->getData().knotslist[i] == line.m_knots[i]);
+  CHECK(importedLine->count() > 0);
+  CHECK(importedLine->getStartpoint().distanceTo({0.0, 0.0}) < 1e-12);
+  CHECK(importedLine->getEndpoint().distanceTo({1.0, 0.0}) < 1e-12);
+
+  const std::string path = tempPath("close_knot_line_reopen.dxf");
+  RS_FilterDXFRW writer;
+  REQUIRE(writer.fileExport(imported, QString::fromStdString(path), RS2::FormatDXFRW2018));
+  RS_Graphic reopened;
+  importFile(reopened, path, RS2::FormatDXFRW2018);
+  std::filesystem::remove(path);
+  RS_Spline *reopenedLine = onlySpline(reopened);
+  REQUIRE(reopenedLine->validate());
+  REQUIRE(reopenedLine->getData().knotslist.size() == line.m_knots.size());
+  for (size_t i = 0; i < line.m_knots.size(); ++i)
+    CHECK(reopenedLine->getData().knotslist[i] == line.m_knots[i]);
+  CHECK(reopenedLine->count() > 0);
+  CHECK(reopenedLine->getStartpoint().distanceTo({0.0, 0.0}) < 1e-12);
+  CHECK(reopenedLine->getEndpoint().distanceTo({1.0, 0.0}) < 1e-12);
+
+  SplineRecord cubic;
+  cubic.m_flags = 8;
+  cubic.m_degree = 3;
+  cubic.m_controlPoints = {{0.0, 0.0}, {1.0, 2.0}, {2.0, -1.0}, {3.0, 1.0}, {4.0, 0.0}};
+  cubic.m_knots = {0.0, 0.0, 0.0, 0.0, 1e-12, 1.0, 1.0, 1.0, 1.0};
+  cubic.m_weights = {1.0, 1.0, 1.0, 1.0, 1.0};
+  RS_Graphic cubicGraphic;
+  importDxf(cubicGraphic, cubic, "close_knot_cubic");
+  RS_Spline *importedCubic = onlySpline(cubicGraphic);
+  REQUIRE(importedCubic->validate());
+  REQUIRE(importedCubic->getData().knotslist.size() == cubic.m_knots.size());
+  CHECK(importedCubic->getData().knotslist[4] == 1e-12);
+  CHECK(importedCubic->count() > 0);
+  CHECK(importedCubic->getStartpoint().distanceTo({0.0, 0.0}) < 1e-12);
+}

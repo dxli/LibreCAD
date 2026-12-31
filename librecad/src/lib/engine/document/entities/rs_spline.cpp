@@ -890,9 +890,14 @@ void RS_Spline::fillStrokePoints(const int segments, std::vector<RS_Vector> &poi
   const double tmin = kv[m_data.degree];
   // Fixed: correct tmax that works for both open and wrapped-closed splines
   const double tmax = m_data.knotslist[m_data.knotslist.size() - m_data.degree - 1];
-  const double step = (tmax - tmin) / segments;
+  const double span = tmax - tmin;
   for (int i = 0; i <= segments; ++i) {
-      points.push_back(getPointAt(tmin + i * step));
+      // An additive step underflows on a tiny span and leaves every sample at
+      // the start. Scale from the ends so the last sample stays on tmax.
+      const double t = (i == 0) ? tmin
+                     : (i == segments) ? tmax
+                     : tmin + span * (static_cast<double>(i) / static_cast<double>(segments));
+      points.push_back(getPointAt(t));
   }
 }
 
