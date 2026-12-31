@@ -251,6 +251,7 @@ HEADERS += \
     lib/engine/document/entities/rs_leader.h \
     lib/engine/document/entities/rs_line.h \
     lib/engine/document/entities/rs_mtext.h \
+    lib/engine/document/entities/lc_retaineddimensionresources.h \
     lib/engine/overlays/rs_overlayline.h \
     lib/engine/overlays/overlay_box/rs_overlaybox.h \
     lib/engine/document/patterns/rs_pattern.h \
@@ -999,6 +1000,7 @@ SOURCES += \
     lib/engine/document/entities/rs_line.cpp \
     lib/engine/document/entities/rs_mtext.cpp \
     lib/engine/document/entities/lc_textretainedglyphs.cpp \
+    lib/engine/document/entities/lc_retaineddimensionresources.cpp \
     lib/engine/overlays/rs_overlayline.cpp \
     lib/engine/overlays/overlay_box/rs_overlaybox.cpp \
     lib/engine/document/patterns/rs_pattern.cpp \

@@ -1066,6 +1066,8 @@ set (SHARED_SOURCES
      librecad/src/lib/engine/document/entities/rs_line.h
      librecad/src/lib/engine/document/entities/rs_mtext.cpp
      librecad/src/lib/engine/document/entities/lc_textretainedglyphs.cpp
+     librecad/src/lib/engine/document/entities/lc_retaineddimensionresources.cpp
+     librecad/src/lib/engine/document/entities/lc_retaineddimensionresources.h
      librecad/src/lib/engine/document/entities/rs_mtext.h
      librecad/src/lib/engine/document/entities/rs_point.cpp
      librecad/src/lib/engine/document/entities/rs_point.h
@@ -4134,7 +4136,8 @@ if (BUILD_TESTS)
         librecad_text_source_tests
         librecad/src/lib/engine/document/entities/tests/rs_text_source_tests.cpp)
     target_sources(librecad_text_source_tests PRIVATE
-        librecad/src/lib/engine/document/entities/tests/rs_text_retained_tests.cpp)
+        librecad/src/lib/engine/document/entities/tests/rs_text_retained_tests.cpp
+        librecad/src/lib/engine/document/entities/tests/lc_retaineddimensionresources_tests.cpp)
 
     add_librecad_filter_micro_test(
         librecad_filter_writer_lifetime_tests
