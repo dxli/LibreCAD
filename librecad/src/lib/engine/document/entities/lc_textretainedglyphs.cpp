@@ -39,6 +39,7 @@
 #include <utility>
 #include <vector>
 
+#include "lc_offsetcurvetransform.h"
 #include "rs_arc.h"
 #include "rs_block.h"
 #include "rs_blocklist.h"
@@ -46,6 +47,7 @@
 #include "rs_fontchar.h"
 #include "rs_insert.h"
 #include "rs_line.h"
+#include "rs_math.h"
 #include "rs_point.h"
 #include "rs_polyline.h"
 
@@ -514,6 +516,229 @@ std::unique_ptr<RS_MText> RS_MText::cloneWithOwnedGlyphSourcesTranslated(const R
                 if (!identity && entity->getMin().valid && entity->getMax().valid) entity->moveBorders(offset);
                 for (auto* child : *container) pending.push_back({child, node.depth + 1});
             }
+        }
+        budget = remaining;
+        return result;
+    } catch (const std::bad_alloc&) {
+        return {};
+    } catch (const std::length_error&) {
+        return {};
+    }
+}
+
+std::unique_ptr<RS_MText> RS_MText::cloneWithOwnedGlyphSourcesTransformed(
+    const LC_OffsetCurveTransform::Steps& steps) const {
+    RetainedGlyphBudget budget;
+    return cloneWithOwnedGlyphSourcesTransformed(steps, budget);
+}
+
+std::unique_ptr<RS_MText> RS_MText::cloneWithOwnedGlyphSourcesTransformed(
+    const LC_OffsetCurveTransform::Steps& steps, RetainedGlyphBudget& budget) const {
+    if (!steps.valid() || steps.size() > LC_OffsetCurveTransform::MaximumSteps) return {};
+    const auto finitePoint = [](const RS_Vector& point) {
+        return point.valid && std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+    };
+    using Step = LC_OffsetCurveTransform::Step;
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+        const auto& step = steps[i];
+        switch (step.kind) {
+        case Step::Kind::Move:
+            if (!finitePoint(step.first) || step.first.z != 0.) return {};
+            break;
+        case Step::Kind::Rotate:
+            if (!finitePoint(step.first) || !std::isfinite(step.scalar)) return {};
+            break;
+        case Step::Kind::Scale:
+            if (!finitePoint(step.first) || !finitePoint(step.second) ||
+                step.second.x == 0. || step.second.y == 0. ||
+                std::abs(step.second.x) != std::abs(step.second.y)) return {};
+            break;
+        case Step::Kind::Mirror:
+            if (!finitePoint(step.first) || !finitePoint(step.second) ||
+                step.first.distanceTo(step.second) <= RS_TOLERANCE) return {};
+            break;
+        case Step::Kind::Shear:
+        case Step::Kind::Reverse:
+            return {};
+        }
+    }
+    try {
+        auto remaining = budget;
+        auto result = cloneWithOwnedGlyphSources(remaining);
+        if (!result) return {};
+        const auto transformPoint = [](RS_Vector point, const Step& step) {
+            switch (step.kind) {
+            case Step::Kind::Move: point.move(step.first); break;
+            case Step::Kind::Rotate: point.rotate(step.first, step.scalar); break;
+            case Step::Kind::Scale: point.scale(step.first, step.second); break;
+            case Step::Kind::Mirror: point.mirror(step.first, step.second); break;
+            case Step::Kind::Shear:
+            case Step::Kind::Reverse: break;
+            }
+            return point;
+        };
+        const auto writeBounds = [](RS_Entity& entity, const RS_Vector& lo, const RS_Vector& hi) {
+            entity.m_minV = lo;
+            entity.m_maxV = hi;
+        };
+        const auto applyStep = [&](auto&& self, RS_Entity& entity, const Step& step, unsigned depth) -> bool {
+            if (depth > 256) return false;
+            const auto savedLo = entity.getMin(), savedHi = entity.getMax();
+            const auto& type = typeid(entity);
+            if (type == typeid(RS_MText)) {
+                auto& text = static_cast<RS_MText&>(entity);
+                if (!finitePoint(text.m_data.insertionPoint) || !std::isfinite(text.m_data.angle) ||
+                    !std::isfinite(text.m_data.width) || !std::isfinite(text.m_data.height) ||
+                    !std::isfinite(text.m_usedTextWidth) || !std::isfinite(text.m_usedTextHeight)) return false;
+                text.m_data.insertionPoint = transformPoint(text.m_data.insertionPoint, step);
+                if (step.kind == Step::Kind::Rotate) {
+                    text.m_data.angle = RS_Math::correctAngle(text.m_data.angle + step.scalar);
+                } else if (step.kind == Step::Kind::Scale) {
+                    const double factor = std::abs(step.second.x);
+                    text.m_data.width *= factor;
+                    text.m_data.height *= factor;
+                    text.m_usedTextWidth *= factor;
+                    text.m_usedTextHeight *= factor;
+                } else if (step.kind == Step::Kind::Mirror) {
+                    const bool readable = RS_Math::isAngleReadable(text.m_data.angle);
+                    RS_Vector direction = RS_Vector::polar(1.0, text.m_data.angle);
+                    direction.mirror(RS_Vector(0.0, 0.0), step.second - step.first);
+                    text.m_data.angle = direction.angle();
+                    bool corrected = false;
+                    text.m_data.angle = RS_Math::makeAngleReadable(text.m_data.angle, readable, &corrected);
+                    if (corrected) {
+                        if (text.m_data.halign == RS_MTextData::HALeft) text.m_data.halign = RS_MTextData::HARight;
+                        else if (text.m_data.halign == RS_MTextData::HARight) text.m_data.halign = RS_MTextData::HALeft;
+                    } else {
+                        if (text.m_data.valign == RS_MTextData::VATop) text.m_data.valign = RS_MTextData::VABottom;
+                        else if (text.m_data.valign == RS_MTextData::VABottom) text.m_data.valign = RS_MTextData::VATop;
+                    }
+                }
+                if (!finitePoint(text.m_data.insertionPoint) || !std::isfinite(text.m_data.angle) ||
+                    !std::isfinite(text.m_data.width) || !std::isfinite(text.m_data.height)) return false;
+                for (auto* child : text) {
+                    if (!child || !self(self, *child, step, depth + 1)) return false;
+                }
+            } else if (type == typeid(LC_TextLine)) {
+                auto& line = static_cast<LC_TextLine&>(entity);
+                const auto size = line.getTextSize();
+                auto corner = line.getLeftBottomCorner();
+                auto start = line.getBaselineStart(), end = line.getBaselineEnd();
+                if (size.valid && (!std::isfinite(size.x) || !std::isfinite(size.y) || !std::isfinite(size.z))) return false;
+                if (step.kind == Step::Kind::Scale && size.valid) {
+                    line.setTextSize({size.x * std::abs(step.second.x), size.y * std::abs(step.second.y), size.z});
+                }
+                if (corner.valid) {
+                    corner = transformPoint(corner, step);
+                    if (!finitePoint(corner)) return false;
+                    line.setLeftBottomCorner(corner);
+                }
+                if (start.valid) {
+                    start = transformPoint(start, step);
+                    if (!finitePoint(start)) return false;
+                    line.setBaselineStart(start);
+                }
+                if (end.valid) {
+                    end = transformPoint(end, step);
+                    if (!finitePoint(end)) return false;
+                    line.setBaselineEnd(end);
+                }
+                for (auto* child : line) {
+                    if (!child || !self(self, *child, step, depth + 1)) return false;
+                }
+            } else if (type == typeid(RS_Insert)) {
+                auto& insert = static_cast<RS_Insert&>(entity);
+                const bool enabled = insert.isUpdateEnabled();
+                insert.setUpdateEnabled(false);
+                switch (step.kind) {
+                case Step::Kind::Move: insert.move(step.first); break;
+                case Step::Kind::Rotate: insert.rotate(step.first, step.scalar); break;
+                case Step::Kind::Scale: insert.scale(step.first, step.second); break;
+                case Step::Kind::Mirror: insert.mirror(step.first, step.second); break;
+                case Step::Kind::Shear:
+                case Step::Kind::Reverse: insert.setUpdateEnabled(enabled); return false;
+                }
+                const bool edited = insert.lastSourceEditSucceeded();
+                insert.setUpdateEnabled(enabled);
+                if (!edited) return false;
+                for (auto* child : insert) {
+                    if (!child || !self(self, *child, step, depth + 1)) return false;
+                }
+            } else if (type == typeid(RS_Line)) {
+                auto& line = static_cast<RS_Line&>(entity);
+                const double length = line.getLength();
+                auto start = transformPoint(line.getStartpoint(), step);
+                auto end = transformPoint(line.getEndpoint(), step);
+                if (!finitePoint(start) || !finitePoint(end) || !std::isfinite(length) || length < 0.) return false;
+                line.setStartpoint(start);
+                line.setEndpoint(end);
+                double nextLength = length;
+                if (step.kind == Step::Kind::Scale) nextLength *= std::abs(step.second.x);
+                line.m_cachedLength = nextLength;
+            } else if (type == typeid(RS_Arc)) {
+                auto& arc = static_cast<RS_Arc&>(entity);
+                const auto start = arc.m_startPoint, end = arc.m_endPoint, middle = arc.m_middlePoint;
+                const double length = arc.getLength();
+                switch (step.kind) {
+                case Step::Kind::Move: arc.move(step.first); break;
+                case Step::Kind::Rotate: arc.rotate(step.first, step.scalar); break;
+                case Step::Kind::Scale: arc.scale(step.first, step.second); break;
+                case Step::Kind::Mirror: arc.mirror(step.first, step.second); break;
+                case Step::Kind::Shear:
+                case Step::Kind::Reverse: return false;
+                }
+                arc.m_startPoint = transformPoint(start, step);
+                arc.m_endPoint = transformPoint(end, step);
+                arc.m_middlePoint = transformPoint(middle, step);
+                if (!finitePoint(arc.m_startPoint) || !finitePoint(arc.m_endPoint) ||
+                    !finitePoint(arc.m_middlePoint) || !std::isfinite(length) || length < 0.) return false;
+            } else if (type == typeid(RS_Circle) || type == typeid(RS_Point)) {
+                switch (step.kind) {
+                case Step::Kind::Move: entity.move(step.first); break;
+                case Step::Kind::Rotate: entity.rotate(step.first, step.scalar); break;
+                case Step::Kind::Scale: entity.scale(step.first, step.second); break;
+                case Step::Kind::Mirror: entity.mirror(step.first, step.second); break;
+                case Step::Kind::Shear:
+                case Step::Kind::Reverse: return false;
+                }
+            } else if (type == typeid(RS_Polyline) || type == typeid(RS_EntityContainer)) {
+                auto& container = static_cast<RS_EntityContainer&>(entity);
+                if (!container.isOwner()) return false;
+                if (type == typeid(RS_Polyline)) {
+                    auto& polyline = static_cast<RS_Polyline&>(entity);
+                    auto& data = polyline.getData();
+                    data.startpoint = transformPoint(data.startpoint, step);
+                    data.endpoint = transformPoint(data.endpoint, step);
+                    if (!finitePoint(data.startpoint) || !finitePoint(data.endpoint)) return false;
+                }
+                for (auto* child : container) {
+                    if (!child || !self(self, *child, step, depth + 1)) return false;
+                }
+            } else {
+                return false;
+            }
+            if (savedLo.valid || savedHi.valid) {
+                RS_Vector corners[4]{{savedLo.x, savedLo.y}, {savedLo.x, savedHi.y},
+                                     {savedHi.x, savedLo.y}, {savedHi.x, savedHi.y}};
+                if (!finitePoint(savedLo) || !finitePoint(savedHi)) return false;
+                RS_Vector nextLo(false), nextHi(false);
+                for (auto& corner : corners) {
+                    corner = transformPoint(corner, step);
+                    if (!finitePoint(corner)) return false;
+                    nextLo = nextLo.valid ? RS_Vector::minimum(nextLo, corner) : corner;
+                    nextHi = nextHi.valid ? RS_Vector::maximum(nextHi, corner) : corner;
+                }
+                writeBounds(entity, nextLo, nextHi);
+            }
+            return true;
+        };
+        for (std::size_t i = 0; i < steps.size(); ++i) {
+            const auto& step = steps[i];
+            const bool identity = (step.kind == Step::Kind::Move && step.first.x == 0. && step.first.y == 0.) ||
+                (step.kind == Step::Kind::Rotate && step.scalar == 0.) ||
+                (step.kind == Step::Kind::Scale && step.second.x == 1. && step.second.y == 1.);
+            if (identity) continue;
+            if (!applyStep(applyStep, *result, step, 0)) return {};
         }
         budget = remaining;
         return result;

@@ -37,6 +37,9 @@
 
 class RS_Text;
 class RS_Font;
+namespace LC_OffsetCurveTransform {
+class Steps;
+}
 
 /**
  * Holds the data that defines a text entity.
@@ -204,6 +207,17 @@ public:
     [[nodiscard]] std::unique_ptr<RS_MText> cloneWithOwnedGlyphSourcesTranslated(const RS_Vector& offset,
                                                                                 double maximumAdditionError,
                                                                                 RetainedGlyphBudget& budget) const;
+
+    /** Stage a retained display through finite move, rotation, uniform scale
+     * and reflection. Glyph caches and line metadata are transformed without
+     * regenerating the text. Nonuniform scale, shear, reverse, nonfinite input
+     * and trees that cloneWithOwnedGlyphSources() refuses return null. The
+     * source stays unchanged. Inherited root appearance is not transferred.
+     */
+    [[nodiscard]] std::unique_ptr<RS_MText> cloneWithOwnedGlyphSourcesTransformed(
+        const LC_OffsetCurveTransform::Steps& steps) const;
+    [[nodiscard]] std::unique_ptr<RS_MText> cloneWithOwnedGlyphSourcesTransformed(
+        const LC_OffsetCurveTransform::Steps& steps, RetainedGlyphBudget& budget) const;
 
 
     /**	@return RS2::EntityText */

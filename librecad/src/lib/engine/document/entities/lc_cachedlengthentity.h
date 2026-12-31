@@ -49,6 +49,7 @@ public:
   }
 
 protected:
+    friend class RS_MText;
     // cached length for painting speedup
     double m_cachedLength = 0.0;
     virtual void updateLength() = 0;

@@ -35,6 +35,7 @@
 #include "rs_layer.h"
 #include "rs_filterdxfrw.h"
 #include "lc_filtertestsupport.h"
+#include "lc_offsetcurvetransform.h"
 #include "lc_sourcefonts.h"
 
 TEST_CASE("Container and block clones release partial children on failure",
@@ -1684,4 +1685,141 @@ TEST_CASE("MText copying does not reparent borrowed display children",
         CHECK(glyph->getParent() == &original);
     }
     original.setOwner(true);
+}
+
+TEST_CASE("Retained MText composed transforms keep stale glyphs and line metadata",
+          "[text-source][mtext][owned-glyph-source][d3]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    struct TextAccess : RS_MText { using RS_MText::LC_TextLine; };
+    std::unique_ptr<RS_MText> staged;
+    RS_Vector expectedStart, expectedCorner, expectedBaseline, expectedInsertion;
+    {
+        lc::test::SourceFonts fonts;
+        RS_MTextData data{{2,3}, 9., 100., RS_MTextData::VATop, RS_MTextData::HALeft,
+            RS_MTextData::LeftToRight, RS_MTextData::AtLeast, 1.,
+            QStringLiteral("AB\\P\\S1^2;C"), QStringLiteral("standard"), 0.2, RS2::Update};
+        RS_MText original{nullptr, data};
+        original.setLayer(static_cast<RS_Layer*>(nullptr));
+        std::vector<RS_Entity*> layerClear{&original};
+        while (!layerClear.empty()) {
+            auto* entity = layerClear.back(); layerClear.pop_back();
+            entity->setLayer(static_cast<RS_Layer*>(nullptr));
+            if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
+                for (auto* child : *container) if (child) layerClear.push_back(child);
+        }
+        auto* firstLine = dynamic_cast<TextAccess::LC_TextLine*>(original.entityAt(0)); REQUIRE(firstLine);
+        auto* glyph = dynamic_cast<RS_Insert*>(firstLine->entityAt(0)); REQUIRE(glyph);
+        RS_Line* stale = nullptr;
+        std::vector<RS_Entity*> search{glyph};
+        while (!search.empty() && !stale) {
+            auto* entity = search.back(); search.pop_back();
+            stale = dynamic_cast<RS_Line*>(entity);
+            if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
+                for (auto* child : *container) if (child) search.push_back(child);
+        }
+        REQUIRE(stale);
+        stale->move({.25,.5});
+        stale->updateLength();
+        original.setInsertionPoint({200,300});
+        const auto sourceStart = stale->getStartpoint();
+        const auto sourceCorner = firstLine->getLeftBottomCorner();
+        const auto sourceBaseline = firstLine->getBaselineStart();
+        const auto sourceInsertion = original.getInsertionPoint();
+        const auto sourceText = original.getText();
+        const auto sourceStyle = original.getStyle();
+        const LC_OffsetCurveTransform::Steps steps{
+            LC_OffsetCurveTransform::Step::move({4., -7.}),
+            LC_OffsetCurveTransform::Step::rotate({2., -1.}, 0.41),
+            LC_OffsetCurveTransform::Step::scale({-1., 2.}, {-2., 2.}),
+            LC_OffsetCurveTransform::Step::mirror({0., 0.}, {1., 1.})
+        };
+        const auto apply = [](RS_Vector point) {
+            point.move({4., -7.});
+            point.rotate({2., -1.}, 0.41);
+            point.scale({-1., 2.}, {-2., 2.});
+            point.mirror({0., 0.}, {1., 1.});
+            return point;
+        };
+        expectedStart = apply(sourceStart);
+        expectedCorner = apply(sourceCorner);
+        expectedBaseline = apply(sourceBaseline);
+        expectedInsertion = apply(sourceInsertion);
+
+        RS_MText regenerated{original};
+        regenerated.scale({0., 0.}, {2., 2.});
+        bool regeneratedHasStale = false;
+        std::vector<RS_Entity*> regenSearch{&regenerated};
+        while (!regenSearch.empty() && !regeneratedHasStale) {
+            auto* entity = regenSearch.back(); regenSearch.pop_back();
+            if (auto* line = dynamic_cast<RS_Line*>(entity);
+                line && line->getStartpoint().distanceTo(sourceStart * 2.) < 1e-9)
+                regeneratedHasStale = true;
+            if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
+                for (auto* child : *container) if (child) regenSearch.push_back(child);
+        }
+        CHECK_FALSE(regeneratedHasStale);
+
+        staged = original.cloneWithOwnedGlyphSourcesTransformed(steps);
+        REQUIRE(staged);
+        CHECK(original.getInsertionPoint() == sourceInsertion);
+        CHECK(stale->getStartpoint() == sourceStart);
+        CHECK(staged->getText() == sourceText);
+        CHECK(staged->getStyle() == sourceStyle);
+        CHECK(staged->getInsertionPoint().distanceTo(expectedInsertion) < 1e-9);
+        auto* stagedLine = dynamic_cast<TextAccess::LC_TextLine*>(staged->entityAt(0)); REQUIRE(stagedLine);
+        CHECK(stagedLine->getLeftBottomCorner().distanceTo(expectedCorner) < 1e-9);
+        CHECK(stagedLine->getBaselineStart().distanceTo(expectedBaseline) < 1e-9);
+        RS_Line* stagedStale = nullptr;
+        std::vector<RS_Entity*> stagedSearch{staged.get()};
+        while (!stagedSearch.empty() && !stagedStale) {
+            auto* entity = stagedSearch.back(); stagedSearch.pop_back();
+            if (auto* line = dynamic_cast<RS_Line*>(entity);
+                line && line->getStartpoint().distanceTo(expectedStart) < 1e-9)
+                stagedStale = line;
+            if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
+                for (auto* child : *container) if (child) stagedSearch.push_back(child);
+        }
+        REQUIRE(stagedStale);
+        CHECK(staged->getMin().valid);
+        CHECK(staged->getMax().valid);
+        int nested = 0, lines = 0;
+        std::vector<RS_Entity*> pending{staged.get()};
+        while (!pending.empty()) {
+            auto* entity = pending.back(); pending.pop_back();
+            if (dynamic_cast<RS_MText*>(entity) && entity != staged.get()) ++nested;
+            if (dynamic_cast<TextAccess::LC_TextLine*>(entity)) ++lines;
+            if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
+                for (auto* child : *container) if (child) pending.push_back(child);
+        }
+        CHECK(nested >= 2);
+        CHECK(lines >= 3);
+        CHECK_FALSE(original.cloneWithOwnedGlyphSourcesTransformed(
+            {LC_OffsetCurveTransform::Step::scale({0., 0.}, {2., 0.5})}));
+        CHECK_FALSE(original.cloneWithOwnedGlyphSourcesTransformed(
+            {LC_OffsetCurveTransform::Step::rotate({0., 0.}, std::numeric_limits<double>::quiet_NaN())}));
+        CHECK_FALSE(original.cloneWithOwnedGlyphSourcesTransformed(
+            {LC_OffsetCurveTransform::Step::shear(0.2)}));
+        CHECK_FALSE(original.cloneWithOwnedGlyphSourcesTransformed(
+            {LC_OffsetCurveTransform::Step::mirror({0., 0.}, {0., 0.})}));
+        CHECK(original.getInsertionPoint() == sourceInsertion);
+        CHECK(stale->getStartpoint() == sourceStart);
+    }
+    REQUIRE(staged);
+    CHECK(staged->getInsertionPoint().distanceTo(expectedInsertion) < 1e-9);
+    RS_Insert* found = nullptr;
+    std::vector<RS_Entity*> pending{staged.get()};
+    while (!pending.empty() && !found) {
+        auto* entity = pending.back(); pending.pop_back();
+        found = dynamic_cast<RS_Insert*>(entity);
+        if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
+            for (auto* child : *container) if (child) pending.push_back(child);
+    }
+    REQUIRE(found); REQUIRE(found->getBlockForInsert());
+    found->setUpdateEnabled(true); CHECK(found->tryRefresh());
+    lc::test::SourceFonts fonts;
+    staged->setText(QStringLiteral("Z"));
+    staged->update();
+    CHECK(staged->getText() == QStringLiteral("Z"));
+    CHECK(staged->count() > 0);
 }
