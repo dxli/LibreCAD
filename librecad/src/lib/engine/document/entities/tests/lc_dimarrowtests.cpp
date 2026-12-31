@@ -24,7 +24,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 #include <memory>
+#include <tuple>
+#include <vector>
 
 #include "lc_arrow_box.h"
 #include "lc_arrow_circle.h"
@@ -39,6 +42,7 @@
 #include "rs_layer.h"
 #include "rs_pen.h"
 #include "lc_arrow_headopen.h"
+#include "lc_offsetcurvetransform.h"
 #include "rs_solid.h"
 
 namespace {
@@ -333,4 +337,214 @@ TEST_CASE("Dimension arrow bounds include the visible stem after transforms",
         REQUIRE(copied);
         check(*copied, {4.,-24.});
     }
+}
+
+TEST_CASE("Arrow display transforms keep independently reconstructed geometry",
+          "[dimension][arrow][d2]") {
+    const RS_Vector origin{3., -2.};
+    const double angle = 0.37, size = 2.0, ownAngle = M_PI / 12.;
+    const auto place = [&](RS_Vector local) {
+        local.move(origin);
+        local.rotate(origin, RS_Vector(angle));
+        return local;
+    };
+    const auto checkPoint = [](const LC_DimArrow& arrow, const RS_Vector& expected) {
+        CHECK(arrow.getNearestEndpoint(expected, nullptr).distanceTo(expected) < 1e-9);
+    };
+
+    LC_ArrowHeadClosed closed(nullptr, origin, angle, size, ownAngle, true);
+    const double side = size / std::cos(ownAngle);
+    const double halfHeight = std::sin(ownAngle) * side;
+    std::vector<RS_Vector> closedVertices{place({-size, -halfHeight}), place({0., 0.}), place({-size, halfHeight})};
+    const auto applyAll = [](LC_DimArrow& arrow, std::vector<RS_Vector>& points) {
+        arrow.move({4., -7.});
+        for (auto& point : points) point.move({4., -7.});
+        arrow.rotate({2., -1.}, 0.41);
+        for (auto& point : points) point.rotate({2., -1.}, 0.41);
+        arrow.scale({-1., 2.}, {-2., 2.});
+        for (auto& point : points) point.scale({-1., 2.}, {-2., 2.});
+        arrow.mirror({0., 0.}, {1., 1.});
+        for (auto& point : points) point.mirror({0., 0.}, {1., 1.});
+    };
+    applyAll(closed, closedVertices);
+    const auto primitives = closed.exportPrimitives();
+    REQUIRE(primitives.size() == 1);
+    const auto* solid = dynamic_cast<const RS_Solid*>(primitives.front().get());
+    REQUIRE(solid);
+    for (int i = 0; i < 3; ++i)
+        CHECK(solid->getCorner(i).distanceTo(closedVertices[static_cast<std::size_t>(i)]) < 1e-9);
+    CHECK(closed.getPosition().distanceTo(closedVertices[1]) < 1e-9);
+
+    std::vector<std::unique_ptr<LC_DimArrow>> arrows;
+    arrows.push_back(std::make_unique<LC_ArrowNone>(nullptr, origin, angle, size));
+    arrows.push_back(std::make_unique<LC_ArrowTick>(nullptr, origin, angle, size, true));
+    arrows.push_back(std::make_unique<LC_ArrowTick>(nullptr, origin, angle, size, false));
+    arrows.push_back(std::make_unique<LC_ArrowIntegral>(nullptr, origin, angle, size));
+    arrows.push_back(std::make_unique<LC_ArrowHeadOpen>(nullptr, origin, angle, size, ownAngle));
+    arrows.push_back(std::make_unique<LC_ArrowBox>(nullptr, origin, angle, size, true));
+    arrows.push_back(std::make_unique<LC_ArrowBox>(nullptr, origin, angle, size, false));
+    arrows.push_back(std::make_unique<LC_ArrowDatum>(nullptr, origin, angle, size, true));
+    arrows.push_back(std::make_unique<LC_ArrowDatum>(nullptr, origin, angle, size, false));
+    arrows.push_back(std::make_unique<LC_ArrowHeadClosedBlank>(nullptr, origin, angle, size, ownAngle));
+    arrows.push_back(std::make_unique<LC_ArrowHeadClosed>(nullptr, origin, angle, size, ownAngle, false));
+    arrows.push_back(std::make_unique<LC_ArrowCircle>(nullptr, origin, angle, size, LC_ArrowCircle::DOT));
+    arrows.push_back(std::make_unique<LC_ArrowCircle>(nullptr, origin, angle, size, LC_ArrowCircle::DOT_BLANK));
+    arrows.push_back(std::make_unique<LC_ArrowCircle>(nullptr, origin, angle, size, LC_ArrowCircle::ORIGIN_INDICATOR));
+    arrows.push_back(std::make_unique<LC_ArrowCircle>(nullptr, origin, angle, size, LC_ArrowCircle::ORIGIN_INDICATOR2));
+    arrows.push_back(std::make_unique<LC_ArrowDot>(nullptr, origin, angle, size, LC_ArrowDot::BLANK));
+    arrows.push_back(std::make_unique<LC_ArrowDot>(nullptr, origin, angle, size, LC_ArrowDot::SMALL));
+    RS_Layer layer("d2-arrow-layer");
+    RS_Pen pen;
+    pen.setLineTypeName("D2ArrowDash");
+    for (std::size_t i = 0; i < arrows.size(); ++i) {
+        INFO("arrow=" << i);
+        auto& arrow = *arrows[i];
+        arrow.setLayer(&layer);
+        arrow.setPen(pen);
+        std::vector<RS_Vector> expected{arrow.getPosition(), arrow.getDimLinePoint()};
+        applyAll(arrow, expected);
+        CHECK(arrow.getPosition().distanceTo(expected[0]) < 1e-9);
+        CHECK(arrow.getDimLinePoint().distanceTo(expected[1]) < 1e-9);
+        checkPoint(arrow, expected[0]);
+        CHECK(arrow.getMin().x <= expected[0].x + 1e-9);
+        CHECK(arrow.getMin().y <= expected[0].y + 1e-9);
+        CHECK(arrow.getMax().x >= expected[0].x - 1e-9);
+        CHECK(arrow.getMax().y >= expected[0].y - 1e-9);
+        CHECK(arrow.getMin().x <= expected[1].x + 1e-9);
+        CHECK(arrow.getMax().x >= expected[1].x - 1e-9);
+        std::unique_ptr<RS_Entity> clone{arrow.clone()};
+        auto* copied = dynamic_cast<LC_DimArrow*>(clone.get());
+        REQUIRE(copied);
+        CHECK(typeid(*copied) == typeid(arrow));
+        CHECK(copied->getPosition().distanceTo(arrow.getPosition()) < 1e-12);
+        CHECK(copied->getDimLinePoint().distanceTo(arrow.getDimLinePoint()) < 1e-12);
+        CHECK(copied->getLayer(false) == &layer);
+        CHECK(copied->getPen(false).getLineTypeName() == "D2ArrowDash");
+        arrows[i].reset();
+        CHECK(copied->getPosition().distanceTo(expected[0]) < 1e-9);
+        copied->move({-3., 5.});
+        CHECK(copied->getPosition().distanceTo(expected[0] + RS_Vector(-3., 5.)) < 1e-9);
+        copied->rotate({1., 1.}, -0.22);
+        CHECK(copied->getMin().valid);
+        CHECK(copied->getMax().valid);
+    }
+}
+
+TEST_CASE("Circular and dot arrows keep ellipse axes through nonuniform scale",
+          "[dimension][arrow][d2][ellipse]") {
+    const auto reconstruct = [](RS_Vector axisX, RS_Vector axisY, const RS_Vector& center) {
+        axisX.scale({2., 0.5});
+        axisY.scale({2., 0.5});
+        RS_Vector moved = center;
+        moved.scale({0., 0.}, {2., 0.5});
+        return std::tuple<RS_Vector, RS_Vector, RS_Vector>{axisX, axisY, moved};
+    };
+    const auto checkEllipse = [](const LC_ArrowEllipse& ellipse, const RS_Vector& axisX, const RS_Vector& axisY,
+                                 const RS_Vector& center, const LC_DimArrow& arrow) {
+        CHECK(ellipse.axisX.distanceTo(axisX) < 1e-12);
+        CHECK(ellipse.axisY.distanceTo(axisY) < 1e-12);
+        CHECK_FALSE(ellipse.isCircle());
+        const double extentX = std::hypot(axisX.x, axisY.x);
+        const double extentY = std::hypot(axisX.y, axisY.y);
+        CHECK(arrow.getMin().x <= center.x - extentX + 1e-12);
+        CHECK(arrow.getMax().x >= center.x + extentX - 1e-12);
+        CHECK(arrow.getMin().y <= center.y - extentY + 1e-12);
+        CHECK(arrow.getMax().y >= center.y + extentY - 1e-12);
+        for (int i = 0; i < 8; ++i) {
+            const double t = 2. * M_PI * i / 8.;
+            const RS_Vector sample = center + axisX * std::cos(t) + axisY * std::sin(t);
+            CHECK(arrow.getMin().x <= sample.x + 1e-12);
+            CHECK(arrow.getMax().x >= sample.x - 1e-12);
+            CHECK(arrow.getMin().y <= sample.y + 1e-12);
+            CHECK(arrow.getMax().y >= sample.y - 1e-12);
+        }
+    };
+
+    for (const auto subtype : {LC_ArrowCircle::DOT, LC_ArrowCircle::DOT_BLANK,
+                               LC_ArrowCircle::ORIGIN_INDICATOR, LC_ArrowCircle::ORIGIN_INDICATOR2}) {
+        INFO("circle=" << subtype);
+        LC_ArrowCircle circle(nullptr, {3., 4.}, 0.0, 2., subtype);
+        const auto [axisX, axisY, center] = reconstruct({1., 0.}, {0., 1.}, circle.getPosition());
+        circle.scale({0., 0.}, {2., 0.5});
+        CHECK(circle.getPosition() == center);
+        checkEllipse(circle.getEllipse(), axisX, axisY, center, circle);
+        if (subtype == LC_ArrowCircle::ORIGIN_INDICATOR2) {
+            CHECK(circle.getInnerEllipse().axisX.distanceTo(axisX * 0.5) < 1e-12);
+            CHECK(circle.getInnerEllipse().axisY.distanceTo(axisY * 0.5) < 1e-12);
+        }
+        std::unique_ptr<RS_Entity> clone{circle.clone()};
+        auto* copied = dynamic_cast<LC_ArrowCircle*>(clone.get());
+        REQUIRE(copied);
+        CHECK(copied->getEllipse().axisX == circle.getEllipse().axisX);
+        CHECK(copied->getEllipse().axisY == circle.getEllipse().axisY);
+        circle.rotate(center, M_PI_2);
+        RS_Vector rotatedX = axisX, rotatedY = axisY;
+        rotatedX.rotate(M_PI_2);
+        rotatedY.rotate(M_PI_2);
+        CHECK(circle.getEllipse().axisX.distanceTo(rotatedX) < 1e-12);
+        CHECK(circle.getEllipse().axisY.distanceTo(rotatedY) < 1e-12);
+        copied->mirror({0., 0.}, {1., 0.});
+        CHECK(copied->getEllipse().axisX.distanceTo(RS_Vector(axisX.x, -axisX.y)) < 1e-12);
+        CHECK(copied->getEllipse().axisY.distanceTo(RS_Vector(axisY.x, -axisY.y)) < 1e-12);
+    }
+
+    for (const auto subtype : {LC_ArrowDot::BLANK, LC_ArrowDot::SMALL}) {
+        INFO("dot=" << subtype);
+        auto dot = std::make_unique<LC_ArrowDot>(nullptr, RS_Vector{3., 4.}, 0.0, 2., subtype);
+        const double radius = subtype == LC_ArrowDot::BLANK ? 0.5 : 0.2;
+        const auto [axisX, axisY, center] = reconstruct({radius, 0.}, {0., radius}, dot->getPosition());
+        dot->scale({0., 0.}, {2., 0.5});
+        CHECK(dot->getPosition() == center);
+        checkEllipse(dot->getEllipse(), axisX, axisY, center, *dot);
+        std::unique_ptr<RS_Entity> clone{dot->clone()};
+        auto* copied = dynamic_cast<LC_ArrowDot*>(clone.get());
+        REQUIRE(copied);
+        CHECK(copied->getEllipse().axisX == dot->getEllipse().axisX);
+        dot.reset();
+        CHECK(copied->getPosition() == center);
+        copied->scale({0., 0.}, {-1., -1.});
+        CHECK_FALSE(copied->getEllipse().isCircle());
+        CHECK(copied->getEllipse().axisX.distanceTo(-axisX) < 1e-12);
+        CHECK(copied->getEllipse().axisY.distanceTo(-axisY) < 1e-12);
+        CHECK(copied->getArrowSize() == Catch::Approx(2.));
+    }
+
+    LC_ArrowCircle reflected(nullptr, {3., 4.}, 0.0, 2., LC_ArrowCircle::DOT_BLANK);
+    reflected.scale({0., 0.}, {-2., 2.});
+    CHECK(reflected.getArrowSize() == Catch::Approx(4.));
+    CHECK(reflected.getEllipse().isCircle());
+    CHECK(reflected.getEllipse().axisX.magnitude() == Catch::Approx(2.));
+}
+
+TEST_CASE("Arrow transforms refuse nonfinite input without changing the source",
+          "[dimension][arrow][d2][refusal]") {
+    LC_ArrowHeadClosed closed(nullptr, {1., 2.}, 0.4, 2., M_PI / 12., true);
+    const auto position = closed.getPosition();
+    const auto dimLine = closed.getDimLinePoint();
+    const auto low = closed.getMin(), high = closed.getMax();
+    CHECK_FALSE(closed.tryMove({std::numeric_limits<double>::quiet_NaN(), 0.}));
+    CHECK_FALSE(closed.tryScale({0., 0.}, {std::numeric_limits<double>::infinity(), 1.}));
+    CHECK_FALSE(closed.tryRotate({0., 0.}, std::numeric_limits<double>::quiet_NaN()));
+    CHECK_FALSE(closed.tryMirror({0., 0.}, {0., 0.}));
+    closed.move({std::numeric_limits<double>::infinity(), 1.});
+    closed.scale({0., 0.}, {1., std::numeric_limits<double>::quiet_NaN()});
+    CHECK(closed.getPosition() == position);
+    CHECK(closed.getDimLinePoint() == dimLine);
+    CHECK(closed.getMin() == low);
+    CHECK(closed.getMax() == high);
+
+    LC_ArrowCircle circle(nullptr, {3., 4.}, 0.0, 2., LC_ArrowCircle::DOT_BLANK);
+    const auto circlePos = circle.getPosition();
+    auto staged = LC_OffsetCurveTransform::prepare(
+        circle, {LC_OffsetCurveTransform::Step::move({std::numeric_limits<double>::quiet_NaN(), 0.})});
+    CHECK_FALSE(staged);
+    CHECK(circle.getPosition() == circlePos);
+    auto scaled = LC_OffsetCurveTransform::prepare(
+        circle, {LC_OffsetCurveTransform::Step::scale({0., 0.}, {2., 0.5})});
+    REQUIRE(scaled);
+    auto* scaledCircle = dynamic_cast<LC_ArrowCircle*>(scaled.entity.get());
+    REQUIRE(scaledCircle);
+    CHECK(scaledCircle->getEllipse().axisX == RS_Vector(2., 0.));
+    CHECK(scaledCircle->getEllipse().axisY == RS_Vector(0., 0.5));
+    CHECK(circle.getEllipse().isCircle());
 }

@@ -23,6 +23,7 @@
 
 #ifndef LC_ARROW_DOT_H
 #define LC_ARROW_DOT_H
+#include "lc_arrow_ellipse.h"
 #include "lc_dimarrowblockpoly.h"
 
 class LC_ArrowDot: public LC_DimArrowPoly{
@@ -34,11 +35,16 @@ public:
     RS_Entity* clone() const override;
     void draw(RS_Painter* painter) override;
     DotArrowSubtype getSubType() const {return m_subType;}
+    const LC_ArrowEllipse& getEllipse() const {return m_ellipse;}
 protected:
     void createVertexes(double size);
     void doCalculateBorders() override;
+    void doRotate(const RS_Vector& center, const RS_Vector& angleVector) override;
+    void doScale(const RS_Vector& center, const RS_Vector& factor) override;
+    void doMirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) override;
 private:
     DotArrowSubtype m_subType;
+    LC_ArrowEllipse m_ellipse;
 };
 
 #endif

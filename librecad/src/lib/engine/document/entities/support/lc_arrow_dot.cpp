@@ -38,27 +38,28 @@ RS_Entity* LC_ArrowDot::clone() const {
 }
 
 void LC_ArrowDot::draw(RS_Painter* painter) {
-    const double arrowSize = getArrowSize();
-
-    switch (m_subType) {
-        case BLANK: {
-            painter->drawCircleWCS(vertexAt(2), arrowSize*0.25);
-            break;
-        }
-        case SMALL: {
-            painter->drawFilledCircleWCS(vertexAt(2), arrowSize*0.1);
-            break;
-        }
-    }
+    m_ellipse.draw(painter, vertexAt(2), m_subType == SMALL);
     painter->drawLineWCS(vertexAt(0), vertexAt(1));
 }
 
 void LC_ArrowDot::doCalculateBorders() {
     LC_DimArrowPoly::doCalculateBorders();
-    const RS_Vector center = vertexAt(2);
-    const double radius = std::abs(getArrowSize()) * (m_subType == BLANK ? 0.25 : 0.1);
-    m_minV = RS_Vector::minimum(m_minV, {center.x - radius, center.y - radius, center.z});
-    m_maxV = RS_Vector::maximum(m_maxV, {center.x + radius, center.y + radius, center.z});
+    m_ellipse.includeBounds(vertexAt(2), m_minV, m_maxV);
+}
+
+void LC_ArrowDot::doRotate(const RS_Vector& center, const RS_Vector& angleVector) {
+    LC_DimArrowPoly::doRotate(center, angleVector);
+    m_ellipse.rotate(angleVector);
+}
+
+void LC_ArrowDot::doScale(const RS_Vector& center, const RS_Vector& factor) {
+    LC_DimArrowPoly::doScale(center, factor);
+    m_ellipse.scale(factor);
+}
+
+void LC_ArrowDot::doMirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) {
+    LC_DimArrowPoly::doMirror(axisPoint1, axisPoint2);
+    m_ellipse.mirror(axisPoint1, axisPoint2);
 }
 
 void LC_ArrowDot::createVertexes(const double size) {
@@ -73,6 +74,8 @@ void LC_ArrowDot::createVertexes(const double size) {
     setVertex(3, {-size + radius+radius,radius});
     setVertex(4, {-size +radius+radius,-radius});
     setVertex(5, {radius,0});
+
+    m_ellipse.setCircle(std::abs(radius));
 
     positionFromZero();
     calculateBorders();
