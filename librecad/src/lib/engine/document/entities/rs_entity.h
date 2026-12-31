@@ -649,6 +649,7 @@ m0 x + m1 y + m2 =0
 
 protected:
     friend class RS_MText;
+    friend class RS_DimAligned;
     //! Entity's parent entity or nullptr is this entity has no parent.
     mutable RS_EntityContainer* m_parent = nullptr;
     //! minimum coordinates

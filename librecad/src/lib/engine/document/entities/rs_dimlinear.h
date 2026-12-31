@@ -85,6 +85,12 @@ public:
     [[nodiscard]] std::unique_ptr<RS_DimLinear> cloneRetainedTranslated(const RS_Vector& offset) const;
     [[nodiscard]] std::unique_ptr<RS_DimLinear> cloneRetainedTranslated(
         const RS_Vector& offset, RetainedDimensionBudget& budget) const;
+    /** Stage retained definition and cache through the same composed
+     * similarity and reflection rules as RS_DimAligned::cloneRetainedTransformed. */
+    [[nodiscard]] std::unique_ptr<RS_DimLinear> cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps) const;
+    [[nodiscard]] std::unique_ptr<RS_DimLinear> cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps, RetainedDimensionBudget& budget) const;
 
     /** @return RS2::EntityDimLinear */
     RS2::EntityType rtti() const override {

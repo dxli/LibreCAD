@@ -28,6 +28,7 @@
 #define RS_DIMENSION_H
 
 #include <cmath>
+#include <memory>
 #include <optional>
 
 #include "lc_dimstyle.h"
@@ -39,6 +40,9 @@ struct RS_ArcData;
 class RS_Arc;
 class RS_Color;
 class RS_Line;
+namespace LC_OffsetCurveTransform {
+class Steps;
+}
 
 /**
  * Angular step used when walking a dimension arc to find where it meets the
@@ -288,6 +292,10 @@ public:
     void rotate(const RS_Vector& center, const RS_Vector& angleVector) override;
     void scale(const RS_Vector& center, const RS_Vector& factor) override;
     void mirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) override;
+    /** Stage an exact aligned or linear retained cache. Other dimension
+     * subtypes refuse without changing the source. */
+    [[nodiscard]] std::unique_ptr<RS_Dimension> cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps) const;
 
     RS_Entity& shear([[maybe_unused]] double k) override {
         return *this;

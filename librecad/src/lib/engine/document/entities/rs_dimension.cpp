@@ -25,6 +25,9 @@
 **********************************************************************/
 
 #include "rs_dimension.h"
+#include "rs_dimaligned.h"
+#include "rs_dimlinear.h"
+#include "lc_offsetcurvetransform.h"
 
 #include <QRegularExpression>
 #include <QLocale>
@@ -1196,6 +1199,17 @@ void RS_Dimension::scale(const RS_Vector& center, const RS_Vector& factor) {
 void RS_Dimension::mirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) {
     m_dimGenericData.definitionPoint.mirror(axisPoint1, axisPoint2);
     m_dimGenericData.middleOfText.mirror(axisPoint1, axisPoint2);
+}
+
+std::unique_ptr<RS_Dimension> RS_Dimension::cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps) const {
+    if (typeid(*this) == typeid(RS_DimAligned)) {
+        return static_cast<const RS_DimAligned*>(this)->cloneRetainedTransformed(steps);
+    }
+    if (typeid(*this) == typeid(RS_DimLinear)) {
+        return static_cast<const RS_DimLinear*>(this)->cloneRetainedTransformed(steps);
+    }
+    return {};
 }
 
 void RS_Dimension::update() {

@@ -85,6 +85,18 @@ std::unique_ptr<RS_DimLinear> RS_DimLinear::cloneRetainedTranslated(
     return std::unique_ptr<RS_DimLinear>(static_cast<RS_DimLinear*>(result.release()));
 }
 
+std::unique_ptr<RS_DimLinear> RS_DimLinear::cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps) const {
+    RetainedDimensionBudget budget;
+    return cloneRetainedTransformed(steps, budget);
+}
+
+std::unique_ptr<RS_DimLinear> RS_DimLinear::cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps, RetainedDimensionBudget& budget) const {
+    auto result = RS_DimAligned::cloneRetainedTransformedCommon(*this, steps, budget);
+    return std::unique_ptr<RS_DimLinear>(static_cast<RS_DimLinear*>(result.release()));
+}
+
 RS_Entity* RS_DimLinear::clone() const {
     auto* d = new RS_DimLinear(*this);
     return d;

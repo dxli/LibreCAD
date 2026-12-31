@@ -21,6 +21,11 @@
 #include "rs_mtext.h"
 #include "rs_dimaligned.h"
 #include "rs_dimlinear.h"
+#include "rs_dimangular.h"
+#include "rs_dimdiametric.h"
+#include "rs_dimradial.h"
+#include "lc_dimordinate.h"
+#include "lc_dimarc.h"
 #include "rs_graphic.h"
 #include "lc_dimarrowblock.h"
 #include "lc_arrow_headclosed.h"
@@ -1822,4 +1827,156 @@ TEST_CASE("Retained MText composed transforms keep stale glyphs and line metadat
     staged->update();
     CHECK(staged->getText() == QStringLiteral("Z"));
     CHECK(staged->count() > 0);
+}
+
+TEST_CASE("Retained dimensions stage composed transforms without regenerating stale caches",
+          "[text-source][dimension][retained-transform][d4]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    const auto applyPoint = [](RS_Vector point, const LC_OffsetCurveTransform::Steps& steps) {
+        for (std::size_t i = 0; i < steps.size(); ++i) {
+            const auto& step = steps[i];
+            switch (step.kind) {
+            case LC_OffsetCurveTransform::Step::Kind::Move: point.move(step.first); break;
+            case LC_OffsetCurveTransform::Step::Kind::Rotate: point.rotate(step.first, step.scalar); break;
+            case LC_OffsetCurveTransform::Step::Kind::Scale: point.scale(step.first, step.second); break;
+            case LC_OffsetCurveTransform::Step::Kind::Mirror: point.mirror(step.first, step.second); break;
+            default: break;
+            }
+        }
+        return point;
+    };
+    const LC_OffsetCurveTransform::Steps composed{
+        LC_OffsetCurveTransform::Step::move({1.5, -0.5}),
+        LC_OffsetCurveTransform::Step::rotate({2., 3.}, 0.4),
+        LC_OffsetCurveTransform::Step::scale({-1., 2.}, {-2., 2.}),
+        LC_OffsetCurveTransform::Step::mirror({0., 0.}, {1., 1.})
+    };
+    std::unique_ptr<RS_DimAligned> alignedCopy;
+    std::unique_ptr<RS_DimLinear> linearCopy;
+    RS_Vector staleStart, expectedStart, expectedDefinition, expectedText;
+    double retainedMeasurement = 0.;
+    {
+        lc::test::SourceFonts fonts;
+        RS_Graphic graphic; graphic.initForNewDocument();
+        RS_DimensionData data;
+        data.definitionPoint = {0, 3}; data.middleOfText = {5, 3};
+        data.style = QStringLiteral("Standard"); data.text = QStringLiteral("AB\\P\\S1^2;C");
+        data.autoText = false; data.flipArrow1 = true; data.angle = 0.2;
+        RS_DimAligned source(&graphic, data, {{0, 0}, {10, 0}});
+        source.setLayer(static_cast<RS_Layer*>(nullptr));
+        source.update();
+        REQUIRE(source.count() > 0);
+        RS_Line* staleLine = nullptr; RS_MText* label = nullptr; LC_DimArrow* arrow = nullptr;
+        for (auto* child : source) {
+            if (!staleLine) staleLine = dynamic_cast<RS_Line*>(child);
+            if (!label) label = dynamic_cast<RS_MText*>(child);
+            if (!arrow) arrow = dynamic_cast<LC_DimArrow*>(child);
+        }
+        REQUIRE(staleLine); REQUIRE(label); REQUIRE(arrow);
+        staleLine->move({0.25, 0.5});
+        staleStart = staleLine->getStartpoint();
+        source.setDefinitionPoint({100, 200});
+        source.setExtensionPoint1({-4, 9});
+        const auto sourceText = label->getInsertionPoint();
+        const auto sourceArrow = arrow->getPosition();
+        const auto childCount = source.count();
+        retainedMeasurement = source.getMeasurement();
+        expectedDefinition = applyPoint(source.getDefinitionPoint(), composed);
+        expectedText = applyPoint(source.getMiddleOfText(), composed);
+        expectedStart = applyPoint(staleStart, composed);
+        alignedCopy = source.cloneRetainedTransformed(composed); REQUIRE(alignedCopy);
+        CHECK(alignedCopy->getParent() == nullptr);
+        CHECK(alignedCopy->getDefinitionPoint().distanceTo(expectedDefinition) < 1e-9);
+        CHECK(alignedCopy->getMiddleOfText().distanceTo(expectedText) < 1e-9);
+        CHECK(alignedCopy->getExtensionPoint1().distanceTo(applyPoint({-4, 9}, composed)) < 1e-9);
+        CHECK(alignedCopy->getExtensionPoint2().distanceTo(applyPoint({10, 0}, composed)) < 1e-9);
+        CHECK(alignedCopy->hasUserDefinedTextLocation());
+        CHECK(alignedCopy->isFlipArrow1());
+        CHECK_FALSE(alignedCopy->isFlipArrow2());
+        CHECK(alignedCopy->getMeasurement() == Catch::Approx(retainedMeasurement * 2.));
+        CHECK(alignedCopy->count() == childCount);
+        RS_Line* copiedLine = nullptr; RS_MText* copiedText = nullptr; LC_DimArrow* copiedArrow = nullptr;
+        for (int i = 0; i < source.count(); ++i) {
+            auto* before = source.entityAt(i); auto* after = alignedCopy->entityAt(i);
+            REQUIRE(before); REQUIRE(after);
+            CHECK(after != before);
+            CHECK(typeid(*before) == typeid(*after));
+            CHECK(after->getParent() == alignedCopy.get());
+            if (!copiedLine) copiedLine = dynamic_cast<RS_Line*>(after);
+            if (!copiedText) copiedText = dynamic_cast<RS_MText*>(after);
+            if (!copiedArrow) copiedArrow = dynamic_cast<LC_DimArrow*>(after);
+        }
+        REQUIRE(copiedLine); REQUIRE(copiedText); REQUIRE(copiedArrow);
+        CHECK(copiedLine->getStartpoint().distanceTo(expectedStart) < 1e-9);
+        CHECK(copiedText->getInsertionPoint().distanceTo(applyPoint(sourceText, composed)) < 1e-9);
+        CHECK(copiedArrow->getPosition().distanceTo(applyPoint(sourceArrow, composed)) < 1e-9);
+        CHECK(source.getDefinitionPoint() == RS_Vector(100, 200));
+        CHECK(staleLine->getStartpoint() == staleStart);
+        CHECK(label->getInsertionPoint() == sourceText);
+        auto* regenerated = static_cast<RS_DimAligned*>(source.clone());
+        REQUIRE(regenerated);
+        regenerated->rotate({2., 3.}, 0.4);
+        bool foundStale = false;
+        for (auto* child : *regenerated) {
+            if (auto* line = dynamic_cast<RS_Line*>(child)) {
+                if (line->getStartpoint().distanceTo(applyPoint(staleStart, {
+                        LC_OffsetCurveTransform::Step::rotate({2., 3.}, 0.4)})) < 1e-9) foundStale = true;
+            }
+        }
+        CHECK_FALSE(foundStale);
+        delete regenerated;
+        auto repeated = alignedCopy->cloneRetainedTransformed(
+            {LC_OffsetCurveTransform::Step::move({3., 4.})});
+        REQUIRE(repeated);
+        CHECK(repeated->getDefinitionPoint().distanceTo(expectedDefinition + RS_Vector(3., 4.)) < 1e-9);
+        CHECK_FALSE(source.cloneRetainedTransformed(
+            {LC_OffsetCurveTransform::Step::scale({0., 0.}, {2., 1.})}));
+        CHECK_FALSE(source.cloneRetainedTransformed(
+            {LC_OffsetCurveTransform::Step::shear(0.2)}));
+        CHECK_FALSE(source.cloneRetainedTransformed(
+            {LC_OffsetCurveTransform::Step::rotate({0., 0.}, std::numeric_limits<double>::quiet_NaN())}));
+        CHECK_FALSE(source.cloneRetainedTransformed(
+            {LC_OffsetCurveTransform::Step::scale({0., 0.}, {0., 0.})}));
+        CHECK(source.getDefinitionPoint() == RS_Vector(100, 200));
+
+        RS_DimLinear linear(&graphic, data, {{0, 0}, {10, 0}, 0.3, 0.1});
+        linear.setLayer(static_cast<RS_Layer*>(nullptr));
+        linear.update();
+        linear.setDefinitionPoint({40, 50});
+        linearCopy = linear.cloneRetainedTransformed(composed); REQUIRE(linearCopy);
+        CHECK(linearCopy->getDefinitionPoint().distanceTo(applyPoint({40, 50}, composed)) < 1e-9);
+        CHECK(linearCopy->getExtensionPoint1().distanceTo(applyPoint({0, 0}, composed)) < 1e-9);
+        CHECK(linear.getDefinitionPoint() == RS_Vector(40, 50));
+        CHECK(linear.getAngle() == 0.3);
+        CHECK(linear.getOblique() == 0.1);
+
+        RS_DimensionData other = data;
+        RS_DimAngular angular(&graphic, other, {{1, 0}, {0, 0}, {0, 0}, {1, -1}});
+        RS_DimDiametric diametric(&graphic, other, {{4, 0}, 0});
+        RS_DimRadial radial(&graphic, other, {{4, 0}, 0});
+        LC_DimOrdinate ordinate(&graphic, other, {{4, 0}, {4, 3}, true});
+        LC_DimArc arcDim(&graphic, other, {4, 6, {0, 0}, {0, 1}, {1, 0}});
+        CHECK_FALSE(angular.cloneRetainedTransformed(composed));
+        CHECK_FALSE(diametric.cloneRetainedTransformed(composed));
+        CHECK_FALSE(radial.cloneRetainedTransformed(composed));
+        CHECK_FALSE(ordinate.cloneRetainedTransformed(composed));
+        CHECK_FALSE(arcDim.cloneRetainedTransformed(composed));
+        struct DerivedAligned : RS_DimAligned { using RS_DimAligned::RS_DimAligned; };
+        DerivedAligned derived(&graphic, data, {{0, 0}, {10, 0}});
+        CHECK_FALSE(derived.cloneRetainedTransformed(composed));
+        CHECK(source.getDefinitionPoint() == RS_Vector(100, 200));
+    }
+    REQUIRE(alignedCopy); REQUIRE(linearCopy);
+    CHECK(alignedCopy->getDefinitionPoint().distanceTo(expectedDefinition) < 1e-9);
+    RS_Insert* glyph = nullptr;
+    std::vector<RS_Entity*> pending{alignedCopy.get()};
+    while (!pending.empty() && !glyph) {
+        auto* entity = pending.back(); pending.pop_back();
+        glyph = dynamic_cast<RS_Insert*>(entity);
+        if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
+            for (auto* child : *container) if (child) pending.push_back(child);
+    }
+    REQUIRE(glyph); REQUIRE(glyph->getBlockForInsert());
+    glyph->setUpdateEnabled(true); CHECK(glyph->tryRefresh());
 }

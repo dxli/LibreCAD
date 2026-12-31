@@ -35,6 +35,8 @@
 #include <stdexcept>
 #include <typeinfo>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "rs_dimlinear.h"
 #include "rs_arc.h"
@@ -60,6 +62,7 @@
 #include "rs_math.h"
 #include "rs_settings.h"
 #include "rs_units.h"
+#include "lc_offsetcurvetransform.h"
 
 /**
  * Constructor with initialization.
@@ -113,6 +116,18 @@ std::unique_ptr<RS_DimAligned> RS_DimAligned::cloneRetainedTranslated(const RS_V
 std::unique_ptr<RS_DimAligned> RS_DimAligned::cloneRetainedTranslated(
         const RS_Vector& offset, RetainedDimensionBudget& budget) const {
     auto result = cloneRetainedTranslatedCommon(*this, offset, budget);
+    return std::unique_ptr<RS_DimAligned>(static_cast<RS_DimAligned*>(result.release()));
+}
+
+std::unique_ptr<RS_DimAligned> RS_DimAligned::cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps) const {
+    RetainedDimensionBudget budget;
+    return cloneRetainedTransformed(steps, budget);
+}
+
+std::unique_ptr<RS_DimAligned> RS_DimAligned::cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps, RetainedDimensionBudget& budget) const {
+    auto result = cloneRetainedTransformedCommon(*this, steps, budget);
     return std::unique_ptr<RS_DimAligned>(static_cast<RS_DimAligned*>(result.release()));
 }
 
@@ -423,6 +438,345 @@ std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTranslatedCommon(
         }
         result->setAutoUpdateBorders(autoBorders);
         if (!identity) result->moveBorders(offset);
+        --remaining.dimensions;
+        remaining.nodes -= nodeLimit - remainingNodes;
+        remaining.arrowVertices -= vertexLimit - remainingVertices;
+        remaining.styleUnits -= styleLimit - remainingStyleUnits;
+        remaining.glyphNodes = glyphBudget.nodes;
+        remaining.glyphTextUnits = glyphBudget.textUnits;
+        remaining.glyphPreviewBytes = glyphBudget.previewBytes;
+        remaining.glyphLookupWork = glyphBudget.lookupWork;
+        budget = remaining;
+        return result;
+    } catch (const std::bad_alloc&) { return {}; }
+      catch (const std::length_error&) { return {}; }
+}
+
+std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTransformedCommon(
+        const RS_Dimension& source, const LC_OffsetCurveTransform::Steps& steps,
+        RetainedDimensionBudget& budget) {
+#if defined(__FAST_MATH__) || defined(_M_FP_FAST) || \
+    (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0) || \
+    !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0
+    return {};
+#endif
+#if defined(FE_TONEAREST)
+    if (!std::numeric_limits<double>::is_iec559 || std::numeric_limits<double>::radix != 2 ||
+        std::numeric_limits<double>::digits != 53 || std::fegetround() != FE_TONEAREST) return {};
+#else
+    return {};
+#endif
+    if ((typeid(source) != typeid(RS_DimAligned) && typeid(source) != typeid(RS_DimLinear)) ||
+        !source.isOwner() || !steps.valid() || steps.size() > LC_OffsetCurveTransform::MaximumSteps ||
+        source.size() > 65536) return {};
+    const auto finitePoint = [](const RS_Vector& point) {
+        return point.valid && std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+    };
+    using Step = LC_OffsetCurveTransform::Step;
+    bool onlyMoves = true;
+    RS_Vector moveOffset{0., 0.};
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+        const auto& step = steps[i];
+        switch (step.kind) {
+        case Step::Kind::Move:
+            if (!finitePoint(step.first) || step.first.z != 0.) return {};
+            moveOffset += step.first;
+            if (!finitePoint(moveOffset)) return {};
+            break;
+        case Step::Kind::Rotate:
+            if (!finitePoint(step.first) || !std::isfinite(step.scalar)) return {};
+            onlyMoves = false;
+            break;
+        case Step::Kind::Scale:
+            if (!finitePoint(step.first) || !finitePoint(step.second) ||
+                step.second.x == 0. || step.second.y == 0. ||
+                std::abs(step.second.x) != std::abs(step.second.y)) return {};
+            onlyMoves = false;
+            break;
+        case Step::Kind::Mirror:
+            if (!finitePoint(step.first) || !finitePoint(step.second) ||
+                step.first.distanceTo(step.second) <= RS_TOLERANCE) return {};
+            onlyMoves = false;
+            break;
+        case Step::Kind::Shear:
+        case Step::Kind::Reverse:
+            return {};
+        }
+    }
+    if (onlyMoves) return cloneRetainedTranslatedCommon(source, moveOffset, budget);
+    try {
+        auto remaining = budget;
+        if (remaining.dimensions == 0) return {};
+        const std::size_t nodeLimit = std::min(std::size_t{65536}, remaining.nodes);
+        const std::size_t vertexLimit = std::min(std::size_t{65536}, remaining.arrowVertices);
+        const std::size_t styleLimit = std::min(std::size_t{1048576}, remaining.styleUnits);
+        if (source.size() > nodeLimit) return {};
+        std::unordered_set<const RS_Entity*> ancestors;
+        for (const RS_Entity* ancestor=&source; ancestor; ancestor=ancestor->getParent()) {
+            if (ancestors.size()>=256 || !ancestors.insert(ancestor).second ||
+                ancestor->getFlag(RS2::FlagDeleted)) return {};
+        }
+        const auto admit = [](const RS_Entity& e) {
+            return !e.getFlag(RS2::FlagDeleted) && !e.getLayer(false) && e.getDrwExtData().empty() &&
+                e.reactorHandles().empty() && !e.materialHandle() && !e.plotStyleHandle() && !e.shadowHandle() &&
+                !e.fullVisualStyleHandle() && !e.faceVisualStyleHandle() && !e.edgeVisualStyleHandle() &&
+                !e.xDictHandle() && !e.sourceHandle() && !e.ownerLineage() && e.userDefVarCount() == 0;
+        };
+        if (!admit(source) || !std::isfinite(source.m_dimGenericData.angle) ||
+            !std::isfinite(source.m_dimGenericData.horizontalAxisDirection) ||
+            !std::isfinite(source.m_dimGenericData.lineSpacingFactor) || !std::isfinite(source.m_dimMeasurement)) return {};
+        std::size_t remainingStyleUnits=styleLimit;
+        const auto chargeString=[&](const QString& value) {
+            const auto count=static_cast<std::size_t>(value.size());
+            if (count>remainingStyleUnits) return false;
+            remainingStyleUnits-=count; return true;
+        };
+        if (!chargeString(source.m_dimGenericData.text)||!chargeString(source.m_dimGenericData.style)) return {};
+        if (const auto* style=source.getDimStyleOverride()) {
+            if (!style->trySnapshotRawResourceNames(remainingStyleUnits)) return {};
+        }
+        const auto lo = source.getMin(), hi = source.getMax();
+        if (!lo.valid || !hi.valid || !finitePoint(lo) || !finitePoint(hi) || lo.x > hi.x || lo.y > hi.y) return {};
+        const auto isArrow = [](const RS_Entity& e) {
+            const auto& t=typeid(e);
+            return t==typeid(LC_ArrowBox) || t==typeid(LC_ArrowCircle) || t==typeid(LC_ArrowDatum) ||
+                t==typeid(LC_ArrowDot) || t==typeid(LC_ArrowHeadClosed) || t==typeid(LC_ArrowHeadClosed2) ||
+                t==typeid(LC_ArrowHeadClosedBlank) || t==typeid(LC_ArrowHeadOpen) ||
+                t==typeid(LC_ArrowIntegral) || t==typeid(LC_ArrowNone) || t==typeid(LC_ArrowTick);
+        };
+        std::size_t remainingVertices=vertexLimit;
+        std::size_t remainingNodes=nodeLimit-source.size();
+        const auto scanTextFeatures = [&](const RS_MText& text) {
+            struct Item { const RS_Entity* entity; unsigned depth; };
+            std::vector<Item> pending;
+            std::unordered_set<const RS_Entity*> seen;
+            if (!text.isOwner() || text.size()>remainingNodes) return false;
+            seen.insert(&text);
+            for (const auto* child:text) pending.push_back({child,1});
+            while (!pending.empty()) {
+                const auto item=pending.back(); pending.pop_back();
+                if (!item.entity || item.depth>256 || !remainingNodes || !seen.insert(item.entity).second) return false;
+                --remainingNodes;
+                if (const auto* c=dynamic_cast<const RS_EntityContainer*>(item.entity)) {
+                    if (!c->isOwner() || pending.size()>remainingNodes || c->size()>remainingNodes-pending.size()) return false;
+                    for (const auto* child:*c) pending.push_back({child,item.depth+1});
+                }
+            }
+            return true;
+        };
+        std::unordered_set<const RS_Entity*> directChildren;
+        for (const auto* child : source) {
+            if (!child || !directChildren.insert(child).second ||
+                child->getParent() != &source || !admit(*child)) return {};
+            const auto& type = typeid(*child);
+            if (type == typeid(RS_Line) || type == typeid(RS_Arc) || type == typeid(RS_Circle) ||
+                type == typeid(RS_Point)) {
+                continue;
+            } else if (isArrow(*child)) {
+                const auto* arrow=dynamic_cast<const LC_DimArrowPoly*>(child);
+                if (!arrow || !std::isfinite(arrow->getArrowSize()) || arrow->getArrowSize()<0. ||
+                    !std::isfinite(arrow->getAngle()) || arrow->m_vertices.size()>16 ||
+                    arrow->m_vertices.size()>remainingVertices) return {};
+                remainingVertices-=arrow->m_vertices.size();
+            } else if (type == typeid(RS_MText)) {
+                if (!scanTextFeatures(static_cast<const RS_MText&>(*child))) return {};
+            } else return {};
+        }
+        const auto definition=source.getDefinitionPoint(), text=source.getMiddleOfText();
+        const auto* aligned = dynamic_cast<const RS_DimAligned*>(&source);
+        const auto* linear = dynamic_cast<const RS_DimLinear*>(&source);
+        if (linear && (!std::isfinite(linear->getAngle()) || !std::isfinite(linear->getOblique()))) return {};
+        const auto first=aligned ? aligned->getExtensionPoint1() : linear->getExtensionPoint1();
+        const auto second=aligned ? aligned->getExtensionPoint2() : linear->getExtensionPoint2();
+        if (!finitePoint(definition)||!finitePoint(text)||!finitePoint(first)||!finitePoint(second)) return {};
+        const auto transformPoint = [](RS_Vector point, const Step& step) {
+            switch (step.kind) {
+            case Step::Kind::Move: point.move(step.first); break;
+            case Step::Kind::Rotate: point.rotate(step.first, step.scalar); break;
+            case Step::Kind::Scale: point.scale(step.first, step.second); break;
+            case Step::Kind::Mirror: point.mirror(step.first, step.second); break;
+            case Step::Kind::Shear:
+            case Step::Kind::Reverse: break;
+            }
+            return point;
+        };
+        const auto transformAngle = [](double angle, const Step& step) {
+            if (step.kind == Step::Kind::Rotate) return RS_Math::correctAngle(angle + step.scalar);
+            if (step.kind == Step::Kind::Scale) return RS_Vector(angle).scale(step.second).angle();
+            if (step.kind == Step::Kind::Mirror) {
+                RS_Vector direction(angle);
+                direction.mirror(RS_Vector(0., 0.), step.second - step.first);
+                return direction.angle();
+            }
+            return angle;
+        };
+        const auto writeBounds = [](RS_Entity& entity, const RS_Vector& nextLo, const RS_Vector& nextHi) {
+            entity.m_minV = nextLo;
+            entity.m_maxV = nextHi;
+        };
+        const auto transformBounds = [&](RS_Entity& entity, const RS_Vector& savedLo, const RS_Vector& savedHi,
+                                         const Step& step) {
+            if (!savedLo.valid && !savedHi.valid) return true;
+            if (!finitePoint(savedLo) || !finitePoint(savedHi)) return false;
+            RS_Vector corners[4]{{savedLo.x, savedLo.y}, {savedLo.x, savedHi.y},
+                                 {savedHi.x, savedLo.y}, {savedHi.x, savedHi.y}};
+            RS_Vector nextLo(false), nextHi(false);
+            for (auto& corner : corners) {
+                corner = transformPoint(corner, step);
+                if (!finitePoint(corner)) return false;
+                nextLo = nextLo.valid ? RS_Vector::minimum(nextLo, corner) : corner;
+                nextHi = nextHi.valid ? RS_Vector::maximum(nextHi, corner) : corner;
+            }
+            writeBounds(entity, nextLo, nextHi);
+            return true;
+        };
+        std::unique_ptr<RS_Dimension> result;
+        if (aligned) result.reset(new RS_DimAligned(*aligned,false));
+        else result.reset(new RS_DimLinear(*linear,false));
+        if (const auto* before=source.getDimStyleOverride()) {
+            auto* after=result->getDimStyleOverride();
+            if (!after) return {};
+            const auto copyMode=[](const LC_DimStyle::ModificationAware* from,
+                                   LC_DimStyle::ModificationAware* to) {
+                to->setModifyCheckMode(from->getModifyCheckMode());
+            };
+            copyMode(before->angularFormat(),after->angularFormat());
+            copyMode(before->arrowhead(),after->arrowhead());
+            copyMode(before->arc(),after->arc());
+            copyMode(before->dimensionLine(),after->dimensionLine());
+            copyMode(before->extensionLine(),after->extensionLine());
+            copyMode(before->leader(),after->leader());
+            copyMode(before->latteralTolerance(),after->latteralTolerance());
+            copyMode(before->mleader(),after->mleader());
+            copyMode(before->radial(),after->radial());
+            copyMode(before->roundOff(),after->roundOff());
+            copyMode(before->scaling(),after->scaling());
+            copyMode(before->text(),after->text());
+            copyMode(before->linearFormat(),after->linearFormat());
+            copyMode(before->fractions(),after->fractions());
+            copyMode(before->zerosSuppression(),after->zerosSuppression());
+        }
+        result->setParent(nullptr);
+        const bool autoBorders=result->getAutoUpdateBorders();
+        result->setAutoUpdateBorders(false);
+        RS_MText::RetainedGlyphBudget glyphBudget{remaining.glyphNodes, remaining.glyphTextUnits,
+            remaining.glyphPreviewBytes, remaining.glyphLookupWork};
+        const auto identityStep = [](const Step& step) {
+            return (step.kind == Step::Kind::Move && step.first.x == 0. && step.first.y == 0.) ||
+                (step.kind == Step::Kind::Rotate && step.scalar == 0.) ||
+                (step.kind == Step::Kind::Scale && step.second.x == 1. && step.second.y == 1.);
+        };
+        for (std::size_t stepIndex = 0; stepIndex < steps.size(); ++stepIndex) {
+            const auto& step = steps[stepIndex];
+            if (identityStep(step)) continue;
+            auto definitionPoint = transformPoint(result->getDefinitionPoint(), step);
+            auto middle = transformPoint(result->getMiddleOfText(), step);
+            if (!finitePoint(definitionPoint) || !finitePoint(middle)) return {};
+            result->setDefinitionPoint(definitionPoint);
+            result->setMiddleOfText(middle);
+            result->m_dimGenericData.angle = transformAngle(result->m_dimGenericData.angle, step);
+            result->m_dimGenericData.horizontalAxisDirection =
+                transformAngle(result->m_dimGenericData.horizontalAxisDirection, step);
+            if (!std::isfinite(result->m_dimGenericData.angle) ||
+                !std::isfinite(result->m_dimGenericData.horizontalAxisDirection)) return {};
+            if (step.kind == Step::Kind::Scale) {
+                result->m_dimMeasurement *= std::abs(step.second.x);
+                if (!std::isfinite(result->m_dimMeasurement)) return {};
+            }
+            if (aligned) {
+                auto& typed = static_cast<RS_DimAligned&>(*result);
+                auto p1 = transformPoint(typed.getExtensionPoint1(), step);
+                auto p2 = transformPoint(typed.getExtensionPoint2(), step);
+                if (!finitePoint(p1) || !finitePoint(p2)) return {};
+                typed.setExtensionPoint1(p1); typed.setExtensionPoint2(p2);
+            } else {
+                auto& typed = static_cast<RS_DimLinear&>(*result);
+                auto p1 = transformPoint(typed.getExtensionPoint1(), step);
+                auto p2 = transformPoint(typed.getExtensionPoint2(), step);
+                if (!finitePoint(p1) || !finitePoint(p2)) return {};
+                typed.setExtensionPoint1(p1); typed.setExtensionPoint2(p2);
+                typed.setAngle(transformAngle(typed.getAngle(), step));
+                typed.setOblique(transformAngle(typed.getOblique(), step));
+                if (!std::isfinite(typed.getAngle()) || !std::isfinite(typed.getOblique())) return {};
+            }
+            const auto savedRootLo = result->getMin(), savedRootHi = result->getMax();
+            if (!transformBounds(*result, savedRootLo, savedRootHi, step)) return {};
+        }
+        for (const auto* child : source) {
+            const auto& type=typeid(*child);
+            std::unique_ptr<RS_Entity> clone;
+            if (type==typeid(RS_MText)) {
+                clone=static_cast<const RS_MText*>(child)->cloneWithOwnedGlyphSourcesTransformed(steps, glyphBudget);
+            } else {
+                clone.reset(child->clone());
+                if (!clone) return {};
+                const auto& clonedEntity = *clone;
+                if (typeid(clonedEntity) != type) return {};
+                for (std::size_t stepIndex = 0; stepIndex < steps.size(); ++stepIndex) {
+                    const auto& step = steps[stepIndex];
+                    if (identityStep(step)) continue;
+                    const auto savedLo = clone->getMin(), savedHi = clone->getMax();
+                    if (type == typeid(RS_Line)) {
+                        auto& line = static_cast<RS_Line&>(*clone);
+                        const double length = line.getLength();
+                        auto start = transformPoint(line.getStartpoint(), step);
+                        auto end = transformPoint(line.getEndpoint(), step);
+                        if (!finitePoint(start) || !finitePoint(end) || !std::isfinite(length) || length < 0.) return {};
+                        line.setStartpoint(start);
+                        line.setEndpoint(end);
+                        double nextLength = length;
+                        if (step.kind == Step::Kind::Scale) nextLength *= std::abs(step.second.x);
+                        line.m_cachedLength = nextLength;
+                    } else if (type == typeid(RS_Arc)) {
+                        auto& arc = static_cast<RS_Arc&>(*clone);
+                        const auto start = arc.m_startPoint, end = arc.m_endPoint, middlePoint = arc.m_middlePoint;
+                        const double length = arc.getLength();
+                        switch (step.kind) {
+                        case Step::Kind::Move: arc.move(step.first); break;
+                        case Step::Kind::Rotate: arc.rotate(step.first, step.scalar); break;
+                        case Step::Kind::Scale: arc.scale(step.first, step.second); break;
+                        case Step::Kind::Mirror: arc.mirror(step.first, step.second); break;
+                        case Step::Kind::Shear:
+                        case Step::Kind::Reverse: return {};
+                        }
+                        arc.m_startPoint = transformPoint(start, step);
+                        arc.m_endPoint = transformPoint(end, step);
+                        arc.m_middlePoint = transformPoint(middlePoint, step);
+                        if (!finitePoint(arc.m_startPoint) || !finitePoint(arc.m_endPoint) ||
+                            !finitePoint(arc.m_middlePoint) || !std::isfinite(length) || length < 0.) return {};
+                    } else if (type == typeid(RS_Circle) || type == typeid(RS_Point)) {
+                        switch (step.kind) {
+                        case Step::Kind::Move: clone->move(step.first); break;
+                        case Step::Kind::Rotate: clone->rotate(step.first, step.scalar); break;
+                        case Step::Kind::Scale: clone->scale(step.first, step.second); break;
+                        case Step::Kind::Mirror: clone->mirror(step.first, step.second); break;
+                        case Step::Kind::Shear:
+                        case Step::Kind::Reverse: return {};
+                        }
+                    } else if (isArrow(*clone)) {
+                        auto& arrow = static_cast<LC_DimArrow&>(*clone);
+                        bool ok = false;
+                        switch (step.kind) {
+                        case Step::Kind::Move: ok = arrow.tryMove(step.first); break;
+                        case Step::Kind::Rotate: ok = arrow.tryRotate(step.first, step.scalar); break;
+                        case Step::Kind::Scale: ok = arrow.tryScale(step.first, step.second); break;
+                        case Step::Kind::Mirror: ok = arrow.tryMirror(step.first, step.second); break;
+                        case Step::Kind::Shear:
+                        case Step::Kind::Reverse: return {};
+                        }
+                        if (!ok) return {};
+                    } else return {};
+                    if (!transformBounds(*clone, savedLo, savedHi, step)) return {};
+                }
+            }
+            if (!clone) return {};
+            const auto& clonedEntity = *clone;
+            if (typeid(clonedEntity) != type) return {};
+            clone->setParent(result.get());
+            result->addEntity(clone.get());
+            clone.release();
+        }
+        result->setAutoUpdateBorders(autoBorders);
         --remaining.dimensions;
         remaining.nodes -= nodeLimit - remainingNodes;
         remaining.arrowVertices -= vertexLimit - remainingVertices;

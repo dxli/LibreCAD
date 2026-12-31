@@ -28,6 +28,7 @@
 #define RS_DIMALIGNED_H
 
 #include "rs_dimension.h"
+#include "lc_offsetcurvetransform.h"
 #include <cstddef>
 
 /**
@@ -101,6 +102,17 @@ public:
     [[nodiscard]] std::unique_ptr<RS_DimAligned> cloneRetainedTranslated(
         const RS_Vector& offset, RetainedDimensionBudget& budget) const;
 
+    /** Stage detached definition metadata and the original visible children
+     * through finite move, rotation, uniform scale and reflection. Children
+     * are transformed without regenerating a stale display. Nonuniform scale,
+     * shear, reverse, singular scale, nonfinite input and trees refused by
+     * cloneRetainedTranslated() return null. The source stays unchanged.
+     */
+    [[nodiscard]] std::unique_ptr<RS_DimAligned> cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps) const;
+    [[nodiscard]] std::unique_ptr<RS_DimAligned> cloneRetainedTransformed(
+        const LC_OffsetCurveTransform::Steps& steps, RetainedDimensionBudget& budget) const;
+
     /**	@return RS2::EntityDimAligned */
     RS2::EntityType rtti() const override {
         return RS2::EntityDimAligned;
@@ -138,6 +150,9 @@ private:
     friend class RS_DimLinear;
     [[nodiscard]] static std::unique_ptr<RS_Dimension> cloneRetainedTranslatedCommon(
         const RS_Dimension& source, const RS_Vector& offset, RetainedDimensionBudget& budget);
+    [[nodiscard]] static std::unique_ptr<RS_Dimension> cloneRetainedTransformedCommon(
+        const RS_Dimension& source, const LC_OffsetCurveTransform::Steps& steps,
+        RetainedDimensionBudget& budget);
     RS_DimAligned(const RS_DimAligned& other, bool copyChildren);
 protected:
     double doGetDistanceToPoint(const RS_Vector& coord, RS_Entity** entity, RS2::ResolveLevel level, double solidDist) const override;
