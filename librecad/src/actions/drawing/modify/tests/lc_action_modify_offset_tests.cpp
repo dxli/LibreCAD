@@ -2050,3 +2050,165 @@ TEST_CASE("An offset polyline holds its segments", "[offset][polyline]") {
         CHECK(segment->getLayer() == layer);
     }
 }
+
+namespace {
+
+void checkPreviewOwned(const OffsetFixture& f) {
+    REQUIRE(f.m_action->m_preview);
+    for (const RS_Entity* entity : *f.m_action->m_preview) {
+        CHECK(entity->getParent() == f.m_action->m_preview.get());
+        CHECK_FALSE(entity->isDeleted());
+    }
+    RS_EntityContainer references(nullptr, false);
+    f.m_action->m_preview->addReferenceEntitiesToContainer(&references);
+    for (const RS_Entity* entity : references) {
+        CHECK(entity->getParent() == f.m_action->m_preview.get());
+        CHECK_FALSE(entity->isDeleted());
+    }
+}
+
+void checkDrawingUntouched(OffsetFixture& f, const int count) {
+    CHECK(f.m_graphic.count() == count);
+    CHECK(f.m_graphic.countUndoCycles() == 0);
+    for (const RS_Entity* entity : f.m_graphic) {
+        CHECK(entity->getParent() == &f.m_graphic);
+        CHECK_FALSE(entity->isDeleted());
+    }
+}
+
+} // namespace
+
+TEST_CASE("A mixed offset preview keeps the successful roots and leaves the drawing unchanged",
+          "[offset][action][preview][mixed]") {
+    SECTION("direct line then collapsing arc") {
+        OffsetFixture f;
+        auto* line = f.add(new RS_Line(&f.m_graphic, RS_Vector{0, -2}, RS_Vector{2, -2}));
+        RS_Spline* arc = f.addCollapsingArc();
+        f.select({line, arc});
+        f.start(0.5, true);
+        f.hoverAt(0.0, 3.0);
+
+        CHECK_FALSE(f.m_action->isPreparing());
+        CHECK(f.previewCount(RS2::EntityLine) == 1);
+        CHECK(f.previewCount(RS2::EntitySpline) == 0);
+        checkPreviewOwned(f);
+        checkDrawingUntouched(f, 2);
+        CHECK(line->isSelected());
+        CHECK(arc->isSelected());
+
+        f.hoverAt(0.0, 3.0);
+        CHECK(f.previewCount(RS2::EntityLine) == 1);
+        CHECK(f.previewCount(RS2::EntitySpline) == 0);
+        checkPreviewOwned(f);
+
+        // On the line there is no side, so the previous line root must leave.
+        f.hoverAt(1.0, -2.0);
+        CHECK(f.previewCount(RS2::EntityLine) == 0);
+        checkPreviewOwned(f);
+
+        f.hoverAt(0.0, 3.0);
+        CHECK(f.previewCount(RS2::EntityLine) == 1);
+        CHECK(f.previewCount(RS2::EntitySpline) == 0);
+        checkPreviewOwned(f);
+        checkDrawingUntouched(f, 2);
+    }
+    SECTION("direct collapsing arc then line") {
+        OffsetFixture f;
+        RS_Spline* arc = f.addCollapsingArc();
+        auto* line = f.add(new RS_Line(&f.m_graphic, RS_Vector{0, -2}, RS_Vector{2, -2}));
+        f.select({arc, line});
+        f.start(0.5, true);
+        f.hoverAt(0.0, 3.0);
+
+        CHECK(f.previewCount(RS2::EntityLine) == 1);
+        CHECK(f.previewCount(RS2::EntitySpline) == 0);
+        checkPreviewOwned(f);
+        checkDrawingUntouched(f, 2);
+    }
+    SECTION("worker ellipse then locked line") {
+        OffsetFixture f;
+        auto* ellipse = f.ellipse();
+        auto* failed = f.add(new RS_Line(&f.m_graphic, RS_Vector{0, -8}, RS_Vector{2, -8}));
+        auto* locked = new RS_Layer("failed source");
+        f.m_graphic.addLayer(locked);
+        failed->setLayer(locked);
+        f.select({ellipse, failed});
+        f.start(.125, true);
+        f.m_action->setEditableOffsetCurve(true);
+        locked->lock(true);
+        f.hoverAt(3.0, 0.0);
+
+        CHECK_FALSE(f.m_action->isPreparing());
+        REQUIRE(f.m_action->workerReport().sources.size() == 2);
+        CHECK(f.m_action->workerReport().sources[0].source == ellipse);
+        CHECK(f.m_action->workerReport().sources[0].succeeded());
+        CHECK(f.m_action->workerReport().sources[1].status == LC_OffsetSourceStatus::NotVisibleOrLocked);
+        CHECK(f.m_action->m_preview->count() == 1);
+        CHECK(f.previewCount(RS2::EntitySpline) == 1);
+        CHECK(f.previewCount(RS2::EntityLine) == 0);
+        CHECK(f.previewCount(RS2::EntityOffsetCurve) == 0);
+        checkPreviewOwned(f);
+        checkDrawingUntouched(f, 2);
+        CHECK(ellipse->isSelected());
+        CHECK(failed->isSelected());
+
+        f.hoverAt(3.0, 0.0);
+        CHECK(f.previewCount(RS2::EntitySpline) == 1);
+        checkPreviewOwned(f);
+
+        f.hoverAt(1.0, 0.0); // on the ellipse: no side
+        CHECK(f.previewCount(RS2::EntitySpline) == 0);
+        CHECK(f.m_action->m_preview->isEmpty());
+
+        f.hoverAt(3.0, 0.0);
+        CHECK(f.previewCount(RS2::EntitySpline) == 1);
+        checkPreviewOwned(f);
+        checkDrawingUntouched(f, 2);
+    }
+    SECTION("worker locked line then ellipse") {
+        OffsetFixture f;
+        auto* failed = f.add(new RS_Line(&f.m_graphic, RS_Vector{0, -8}, RS_Vector{2, -8}));
+        auto* ellipse = f.ellipse();
+        auto* locked = new RS_Layer("failed source");
+        f.m_graphic.addLayer(locked);
+        failed->setLayer(locked);
+        f.select({failed, ellipse});
+        f.start(.125, true);
+        f.m_action->setEditableOffsetCurve(true);
+        locked->lock(true);
+        f.hoverAt(3.0, 0.0);
+
+        REQUIRE(f.m_action->workerReport().sources.size() == 2);
+        CHECK(f.m_action->workerReport().sources[0].status == LC_OffsetSourceStatus::NotVisibleOrLocked);
+        CHECK(f.m_action->workerReport().sources[1].succeeded());
+        CHECK(f.m_action->m_preview->count() == 1);
+        CHECK(f.previewCount(RS2::EntitySpline) == 1);
+        CHECK(f.previewCount(RS2::EntityLine) == 0);
+        checkPreviewOwned(f);
+        checkDrawingUntouched(f, 2);
+    }
+    SECTION("worker preview cancellation leaves the drawing unchanged") {
+        OffsetFixture f;
+        auto* ellipse = f.ellipse();
+        auto* failed = f.add(new RS_Line(&f.m_graphic, RS_Vector{0, -8}, RS_Vector{2, -8}));
+        auto* locked = new RS_Layer("failed source");
+        f.m_graphic.addLayer(locked);
+        failed->setLayer(locked);
+        f.select({ellipse, failed});
+        f.start(.125, true);
+        f.m_action->setEditableOffsetCurve(true);
+        locked->lock(true);
+        f.hoverAt(3.0, 0.0);
+        REQUIRE(f.m_action->m_preview->count() == 1);
+
+        f.submit(true, {3.2, 0.0});
+        REQUIRE(f.m_action->isPreparing());
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        f.m_action->keyPressEvent(&escape);
+        lc::test::awaitCreation(*f.m_action);
+        CHECK_FALSE(f.m_action->isPreparing());
+        checkDrawingUntouched(f, 2);
+        CHECK(ellipse->isSelected());
+        CHECK(failed->isSelected());
+    }
+}
