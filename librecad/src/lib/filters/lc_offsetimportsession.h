@@ -111,6 +111,7 @@ private:
     bool snapshotXref(const std::shared_ptr<Work>&, const QString&, QByteArray&);
     void resolvePartial(const std::shared_ptr<Work>&, bool accepted);
     void beginValidation(const std::shared_ptr<Work>&);
+    bool callerDeadlineExpired(const std::shared_ptr<Work>&);
     void advance(const std::shared_ptr<Work>&);
     std::size_t batchSize(const Work&) const;
     std::vector<LC_OffsetWorkerRequest::Request> requestsFor(const Work&, std::size_t count);

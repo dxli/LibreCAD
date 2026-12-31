@@ -117,8 +117,9 @@ struct LC_OffsetImportSession::Work {
     QString file, error;
     RS2::FormatType type = RS2::FormatUnknown;
     RS2::DxfTextEncoding encoding = RS2::DxfTextEncoding::Declared;
-    bool partial = false, expired = false, awaitingDecision = false, direct = false;
+    bool partial = false, expired = false, awaitingDecision = false, direct = false, validating = false;
     qint64 generation = 0;
+    QElapsedTimer elapsed;
     std::size_t index = 0, admitted = 0, downgraded = 0;
     // Candidates before this index go one per helper, after their batch failed.
     std::size_t singleUntil = 0;
@@ -260,7 +261,12 @@ LC_OffsetImportSession::LC_OffsetImportSession(QObject* parent) : QObject(parent
         const auto work = m_work; if (!work) return;
         try { work->budget->report(LC_OffsetImportDiagnostic::Kind::Timeout, 0, work->index); }
         catch (...) { finish(work, Status::ResourceLimit); return; }
-        work->expired = true; m_worker.cancel(); advance(work);
+        work->expired = true;
+        if (!work->validating) {
+            work->error = tr("Offset import exceeded its caller deadline; the drawing was not opened.");
+            finish(work, Status::ResourceLimit); return;
+        }
+        m_worker.cancel(); advance(work);
     });
 }
 LC_OffsetImportSession::~LC_OffsetImportSession() { cancel(); }
@@ -296,6 +302,8 @@ bool LC_OffsetImportSession::startWithDecision(const QString& file, RS2::FormatT
         work->graphic->initForNewDocument();
         if (!alive) return false;
         work->budget = std::make_shared<LC_OffsetImportBudget>(); m_work = work;
+        work->elapsed.start();
+        m_deadline.start(int(LC_OffsetWorkerClient::Deadlines::commit));
         QTimer::singleShot(0, this, [alive, work] { if (alive) alive->parse(work); });
         return true;
     } catch (...) { if (alive) m_work.reset(); return false; }
@@ -340,10 +348,25 @@ LC_OffsetImportSession::Outcome LC_OffsetImportSession::validateExistingGraphic(
     return outcome;
 }
 
+bool LC_OffsetImportSession::callerDeadlineExpired(const std::shared_ptr<Work>& work) {
+    if (work->expired) return true;
+    if (!work->elapsed.isValid() ||
+        !LC_OffsetWorkerClient::Deadlines::expired(work->elapsed.elapsed(), LC_OffsetWorkerClient::Deadlines::commit))
+        return false;
+    work->expired = true;
+    try { work->budget->report(LC_OffsetImportDiagnostic::Kind::Timeout, 0, work->index); }
+    catch (...) {}
+    return true;
+}
+
 void LC_OffsetImportSession::parse(const std::shared_ptr<Work>& work) {
     if (m_work != work) return;
     const QPointer<LC_OffsetImportSession> alive(this);
     try {
+        if (callerDeadlineExpired(work)) {
+            work->error = tr("Offset import exceeded its caller deadline; the drawing was not opened.");
+            finish(work, Status::ResourceLimit); return;
+        }
         const auto type = work->type == RS2::FormatUnknown ? RS_FileIO::detectFormat(work->file, false) : work->type;
         if (!supportedImportType(type)) { work->error = tr("Unsupported offset import format"); finish(work, Status::ReadFailed); return; }
         work->type = type;
@@ -389,6 +412,10 @@ void LC_OffsetImportSession::captureSource(const std::shared_ptr<Work>& work) {
     if (m_work != work) return;
     const QPointer<LC_OffsetImportSession> alive(this);
     try {
+        if (callerDeadlineExpired(work)) {
+            work->error = tr("Offset import exceeded its caller deadline; the drawing was not opened.");
+            finish(work, Status::ResourceLimit); return;
+        }
         const QByteArray chunk = work->source.read(ImportSnapshotChunk);
         if (work->source.error() != QFileDevice::NoError || (chunk.isEmpty() && !work->source.atEnd())) {
             work->error = tr("The source file could not be read completely.");
@@ -424,6 +451,10 @@ void LC_OffsetImportSession::parseSnapshot(const std::shared_ptr<Work>& work) {
     if (m_work != work) return;
     const QPointer<LC_OffsetImportSession> alive(this);
     try {
+        if (callerDeadlineExpired(work)) {
+            work->error = tr("Offset import exceeded its caller deadline; the drawing was not opened.");
+            finish(work, Status::ResourceLimit); return;
+        }
         RS_FilterDXFRW filter; filter.m_deferOffsetAdmission = true; filter.m_offsetImportBudget = work->budget;
         filter.setDxfTextEncoding(work->encoding);
         filter.m_xrefSnapshotProvider = [alive, work](const QString& path, QByteArray& bytes) {
@@ -607,7 +638,12 @@ void LC_OffsetImportSession::beginValidation(const std::shared_ptr<Work>& work) 
             finish(work, Status::ResourceLimit); return;
         }
         work->downgraded = work->budget->refused;
-        m_deadline.start(int(LC_OffsetWorkerClient::Deadlines::commit));
+        work->validating = true;
+        if (callerDeadlineExpired(work)) { advance(work); return; }
+        if (!m_deadline.isActive()) {
+            const auto remaining = LC_OffsetWorkerClient::Deadlines::commit - work->elapsed.elapsed();
+            m_deadline.start(int(std::max<qint64>(remaining, 1)));
+        }
         advance(work);
     } catch (...) { if (alive && m_work == work) finish(work, Status::ResourceLimit); }
 }

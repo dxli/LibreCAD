@@ -913,4 +913,72 @@ TEST_CASE("Staged offset import owner destruction reaps an active stopped helper
     CHECK_FALSE(delivered);
 }
 
+TEST_CASE("Staged offset import expires remaining carriers after the first validation batch",
+          "[lc-offsetcurve][import-session][worker][timeout][batch]") {
+    Setup setup; lc::test::OutputDirectory directory("offset-staged-batch-timeout");
+    const auto input = directory.file("input.dxf"); writeCarriers(input, 40);
+    LC_OffsetImportSession session; auto& worker = LC_OffsetImportSessionTestAccess::worker(session);
+    int starts = 0; qint64 child = 0; bool stopped = false;
+    std::function<void(QProcess&)> onStarted;
+    onStarted = [&](QProcess& process) {
+        ++starts;
+        if (starts == 2) {
+            child = process.processId(); stopped = ::kill(static_cast<pid_t>(child), SIGSTOP) == 0;
+            LC_OffsetImportSessionTestAccess::deadline(session).start(200);
+        }
+        LC_OffsetWorkerClientTestAccess::onStarted(worker, onStarted);
+    };
+    LC_OffsetWorkerClientTestAccess::onStarted(worker, onStarted);
+    std::optional<LC_OffsetImportSession::Outcome> outcome;
+    REQUIRE(session.start(QString::fromStdString(input.string()), RS2::FormatDXFRW2018,
+        RS2::DxfTextEncoding::Declared, false, [&](LC_OffsetImportSession::Outcome result) { outcome.emplace(std::move(result)); }));
+    QElapsedTimer elapsed; elapsed.start();
+    while (!outcome) { REQUIRE(elapsed.elapsed() < 15000); QCoreApplication::processEvents(QEventLoop::AllEvents); QThread::msleep(1); }
+    REQUIRE(starts >= 2); REQUIRE(stopped); REQUIRE(child > 0);
+    REQUIRE(outcome->status == LC_OffsetImportSession::Status::Complete); REQUIRE(outcome->graphic);
+    CHECK(outcome->admitted == 32); CHECK(outcome->downgraded == 8);
+    CHECK(outcome->graphic->count() == 40);
+    REQUIRE_FALSE(outcome->diagnostics.empty());
+    CHECK(std::any_of(outcome->diagnostics.begin(), outcome->diagnostics.end(),
+        [](const LC_OffsetImportDiagnostic& diagnostic) { return diagnostic.kind == LC_OffsetImportDiagnostic::Kind::Timeout; }));
+    int native = 0, ordinary = 0;
+    for (auto* entity : *outcome->graphic) {
+        native += dynamic_cast<LC_OffsetCurve*>(entity) != nullptr;
+        ordinary += entity->rtti() == RS2::EntitySpline && dynamic_cast<LC_OffsetCurve*>(entity) == nullptr;
+        CHECK(dynamic_cast<LC_OffsetImportPlaceholder*>(entity) == nullptr);
+    }
+    CHECK(native == 32); CHECK(ordinary == 8);
+}
+
 #endif
+
+TEST_CASE("Staged offset import observes the caller deadline during source decode",
+          "[lc-offsetcurve][import-session][timeout][decode]") {
+    Setup setup; lc::test::OutputDirectory directory("offset-staged-decode-timeout");
+    const auto path = directory.file("input.dxf");
+    f::put(path, f::ascii(f::raw(3)) + std::string(600000, '\n'));
+    LC_OffsetImportSession session; std::optional<LC_OffsetImportSession::Outcome> outcome;
+    bool hookCalled = false;
+    LC_OffsetImportSessionTestAccess::afterSnapshotChunk(session, [&] {
+        hookCalled = true;
+        LC_OffsetImportSessionTestAccess::deadline(session).start(20);
+        QElapsedTimer wait; wait.start();
+        while (session.busy() && wait.elapsed() < 500) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents); QThread::msleep(1);
+        }
+    });
+    REQUIRE(session.start(QString::fromStdString(path.string()), RS2::FormatDXFRW2018,
+        RS2::DxfTextEncoding::Declared, false, [&](LC_OffsetImportSession::Outcome result) { outcome.emplace(std::move(result)); }));
+    QElapsedTimer elapsed; elapsed.start();
+    while (!hookCalled || session.busy()) {
+        REQUIRE(elapsed.elapsed() < 35000);
+        QCoreApplication::processEvents(QEventLoop::AllEvents); QThread::msleep(1);
+    }
+    REQUIRE(hookCalled); REQUIRE(outcome);
+    CHECK(outcome->status == LC_OffsetImportSession::Status::ResourceLimit);
+    CHECK_FALSE(outcome->graphic);
+    REQUIRE_FALSE(outcome->diagnostics.empty());
+    CHECK(std::any_of(outcome->diagnostics.begin(), outcome->diagnostics.end(),
+        [](const LC_OffsetImportDiagnostic& diagnostic) { return diagnostic.kind == LC_OffsetImportDiagnostic::Kind::Timeout; }));
+    CHECK(outcome->error.contains(QStringLiteral("caller deadline")));
+}
