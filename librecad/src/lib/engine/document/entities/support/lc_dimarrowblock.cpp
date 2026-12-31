@@ -25,11 +25,28 @@
 
 #include <cmath>
 
+namespace {
+bool finiteVector(const RS_Vector& value) {
+    return value.valid && std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+}
+}
+
 LC_DimArrow::LC_DimArrow(RS_EntityContainer* parent, const RS_Vector& pos, const double angle, const double size) : RS_AtomicEntity{parent},
     m_position{pos}, m_angle{angle}, m_arrowSize{size} {
 }
 
+bool LC_DimArrow::tryMove(const RS_Vector& offset) {
+    if (!finiteVector(offset) || !finiteVector(m_position) || !finiteVector(m_dimLinePoint)) return false;
+    const RS_Vector nextPosition = m_position + offset;
+    const RS_Vector nextDimLine = m_dimLinePoint + offset;
+    if (!finiteVector(nextPosition) || !finiteVector(nextDimLine)) return false;
+    move(offset);
+    return finiteVector(m_position) && finiteVector(m_dimLinePoint)
+        && finiteVector(getMin()) && finiteVector(getMax());
+}
+
 void LC_DimArrow::move(const RS_Vector& offset) {
+    if (!finiteVector(offset)) return;
     // this is just ugly construction that is needed to avoid direct invocation of protected fields.
     // So an additional boilerplate and performance overhead should be created in order to satisfy generic logic
     // (updating borders at the end of move) and performing actual calculation in move() in this and
@@ -62,7 +79,21 @@ void LC_DimArrow::rotate(const RS_Vector& center, const double angle) {
     rotate(center, angleVector);
 }
 
+bool LC_DimArrow::tryRotate(const RS_Vector& center, const double angle) {
+    if (!std::isfinite(angle)) return false;
+    return tryRotate(center, RS_Vector(angle));
+}
+
+bool LC_DimArrow::tryRotate(const RS_Vector& center, const RS_Vector& angleVector) {
+    if (!finiteVector(center) || !finiteVector(angleVector) || !std::isfinite(m_angle)
+        || !finiteVector(m_position) || !finiteVector(m_dimLinePoint)) return false;
+    rotate(center, angleVector);
+    return finiteVector(m_position) && finiteVector(m_dimLinePoint) && std::isfinite(m_angle)
+        && finiteVector(getMin()) && finiteVector(getMax());
+}
+
 void LC_DimArrow::rotate(const RS_Vector& center, const RS_Vector& angleVector) {
+    if (!finiteVector(center) || !finiteVector(angleVector)) return;
     // about the center, as the vertices are; the position was rotated about the origin
     m_position.rotate(center, angleVector);
     m_dimLinePoint.rotate(center, angleVector);
@@ -74,13 +105,22 @@ void LC_DimArrow::rotate(const RS_Vector& center, const RS_Vector& angleVector) 
 void LC_DimArrow::doScale([[maybe_unused]] const RS_Vector& center, [[maybe_unused]] const RS_Vector& factor) {
 }
 
+bool LC_DimArrow::tryScale(const RS_Vector& center, const RS_Vector& factor) {
+    if (!finiteVector(center) || !finiteVector(factor) || !std::isfinite(m_angle) || !std::isfinite(m_arrowSize)
+        || !finiteVector(m_position) || !finiteVector(m_dimLinePoint)) return false;
+    scale(center, factor);
+    return finiteVector(m_position) && finiteVector(m_dimLinePoint) && std::isfinite(m_angle)
+        && std::isfinite(m_arrowSize) && finiteVector(getMin()) && finiteVector(getMax());
+}
+
 void LC_DimArrow::scale(const RS_Vector& center, const RS_Vector& factor) {
+    if (!finiteVector(center) || !finiteVector(factor)) return;
     m_position.scale(center, factor);
     m_dimLinePoint.scale(center, factor);
     m_angle = RS_Vector(m_angle).scale(factor).angle();
-    // Circular arrowheads draw their radius from this scalar, independently of
-    // the transformed vertices. A uniform scale (including a reflection) has
-    // one exact radius; anisotropic scaling cannot be represented by a scalar.
+    // Uniform scale, including a reflection, keeps one exact circular radius.
+    // Circular and dot arrows keep their drawn shape through a nonuniform
+    // scale with stored ellipse axes rather than this scalar.
     if (std::abs(factor.x) == std::abs(factor.y)) {
         m_arrowSize *= std::abs(factor.x);
     }
@@ -91,7 +131,17 @@ void LC_DimArrow::scale(const RS_Vector& center, const RS_Vector& factor) {
 void LC_DimArrow::doMirror([[maybe_unused]] const RS_Vector& axisPoint1, [[maybe_unused]] const RS_Vector& axisPoint2) {
 }
 
+bool LC_DimArrow::tryMirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) {
+    if (!finiteVector(axisPoint1) || !finiteVector(axisPoint2) || axisPoint1.distanceTo(axisPoint2) <= RS_TOLERANCE
+        || !std::isfinite(m_angle) || !finiteVector(m_position) || !finiteVector(m_dimLinePoint)) return false;
+    mirror(axisPoint1, axisPoint2);
+    return finiteVector(m_position) && finiteVector(m_dimLinePoint) && std::isfinite(m_angle)
+        && finiteVector(getMin()) && finiteVector(getMax());
+}
+
 void LC_DimArrow::mirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) {
+    if (!finiteVector(axisPoint1) || !finiteVector(axisPoint2)
+        || axisPoint1.distanceTo(axisPoint2) <= RS_TOLERANCE) return;
     m_position.mirror(axisPoint1, axisPoint2);
     m_dimLinePoint.mirror(axisPoint1, axisPoint2);
     RS_Vector direction(m_angle);

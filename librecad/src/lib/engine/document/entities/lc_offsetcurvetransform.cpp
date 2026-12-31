@@ -12,6 +12,7 @@
 
 #include <boost/multiprecision/cpp_int.hpp>
 
+#include "lc_dimarrowblock.h"
 #include "lc_offsetcurve.h"
 #include "rs_arc.h"
 #include "rs_circle.h"
@@ -322,8 +323,12 @@ bool apply(RS_Entity &entity, const Step &step) {
         if (auto *spline = dynamic_cast<RS_Spline *>(&entity);
             spline && !dynamic_cast<LC_OffsetCurve *>(&entity))
             return spline->tryScale(step.first, step.second);
+        if (auto *arrow = dynamic_cast<LC_DimArrow *>(&entity))
+            return arrow->tryScale(step.first, step.second);
         entity.scale(step.first, step.second); break;
-    case Step::Kind::Mirror: entity.mirror(step.first, step.second); break;
+    case Step::Kind::Mirror:
+        if (auto *arrow = dynamic_cast<LC_DimArrow *>(&entity)) return arrow->tryMirror(step.first, step.second);
+        entity.mirror(step.first, step.second); break;
     case Step::Kind::Shear: return LC_OffsetCurveTransform::shearStagedEntity(entity, step.scalar);
     case Step::Kind::Reverse: entity.revertDirection(); break;
     }
@@ -367,6 +372,7 @@ bool LC_OffsetCurveTransform::moveStagedEntity(RS_Entity &entity, const RS_Vecto
             if (typeid(item) != typeid(RS_Spline)) return false;
             return spline->tryMove(displacement);
         }
+        if (auto *arrow = dynamic_cast<LC_DimArrow *>(&item)) return arrow->tryMove(displacement);
         if (typeid(item) == typeid(RS_Hatch)) {
             return static_cast<RS_Hatch &>(item).moveStaged([&](RS_Entity &loop) {
                 return self(self, loop, depth + 1);
@@ -423,6 +429,7 @@ bool LC_OffsetCurveTransform::scaleStagedEntity(RS_Entity &entity,
             // Native offsets require prepare() and their certificate-aware path.
             return !dynamic_cast<LC_OffsetCurve *>(&item) && spline->tryScale(center, factor);
         }
+        if (auto *arrow = dynamic_cast<LC_DimArrow *>(&item)) return arrow->tryScale(center, factor);
         if (item.rtti() == RS2::EntityHatch) {
             return static_cast<RS_Hatch &>(item).scaleStaged(factor, [&](RS_Entity &loop) {
                 return self(self, loop, depth + 1);
@@ -463,6 +470,8 @@ bool LC_OffsetCurveTransform::rotateStagedEntity(RS_Entity &entity,
             if (typeid(item) != typeid(RS_Spline)) return false;
             return vectorMode ? spline->tryRotate(center, angleVector) : spline->tryRotate(center, angle);
         }
+        if (auto *arrow = dynamic_cast<LC_DimArrow *>(&item))
+            return vectorMode ? arrow->tryRotate(center, angleVector) : arrow->tryRotate(center, angle);
         if (typeid(item) == typeid(RS_Hatch)) {
             return static_cast<RS_Hatch &>(item).rotateStaged(angleVector, [&](RS_Entity &loop) {
                 return self(self, loop, depth + 1, true);

@@ -24,6 +24,7 @@
 #ifndef LC_CIRCLEARROW_H
 #define LC_CIRCLEARROW_H
 
+#include "lc_arrow_ellipse.h"
 #include "lc_dimarrowblockpoly.h"
 
 class LC_ArrowCircle : public LC_DimArrowPoly{
@@ -35,11 +36,18 @@ public:
     RS_Entity* clone() const override;
     void draw(RS_Painter* painter) override;
     CircleArrowSubtype getSubType() const {return m_subType;}
+    const LC_ArrowEllipse& getEllipse() const {return m_ellipse;}
+    const LC_ArrowEllipse& getInnerEllipse() const {return m_innerEllipse;}
 protected:
     void createVertexes(double size);
     void doCalculateBorders() override;
+    void doRotate(const RS_Vector& center, const RS_Vector& angleVector) override;
+    void doScale(const RS_Vector& center, const RS_Vector& factor) override;
+    void doMirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) override;
 private:
     CircleArrowSubtype m_subType;
+    LC_ArrowEllipse m_ellipse;
+    LC_ArrowEllipse m_innerEllipse;
 };
 
 #endif

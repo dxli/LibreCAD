@@ -1087,6 +1087,7 @@ set (SHARED_SOURCES
      librecad/src/lib/engine/document/entities/support/lc_arrow_datum.h
      librecad/src/lib/engine/document/entities/support/lc_arrow_dot.cpp
      librecad/src/lib/engine/document/entities/support/lc_arrow_dot.h
+     librecad/src/lib/engine/document/entities/support/lc_arrow_ellipse.h
      librecad/src/lib/engine/document/entities/support/lc_arrow_headclosed.cpp
      librecad/src/lib/engine/document/entities/support/lc_arrow_headclosed.h
      librecad/src/lib/engine/document/entities/support/lc_arrow_headclosed2.cpp

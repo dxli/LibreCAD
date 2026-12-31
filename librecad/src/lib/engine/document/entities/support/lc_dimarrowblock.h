@@ -45,6 +45,11 @@ public:
     void rotate(const RS_Vector& center, const RS_Vector& angleVector) override;
     void scale(const RS_Vector& center, const RS_Vector& factor) override;
     void mirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2) override;
+    bool tryMove(const RS_Vector& offset);
+    bool tryRotate(const RS_Vector& center, double angle);
+    bool tryRotate(const RS_Vector& center, const RS_Vector& angleVector);
+    bool tryScale(const RS_Vector& center, const RS_Vector& factor);
+    bool tryMirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint2);
     void calculateBorders() override;
     double getAngle() const {return m_angle;}
     void setAngle(const double angle) {m_angle = angle;}
