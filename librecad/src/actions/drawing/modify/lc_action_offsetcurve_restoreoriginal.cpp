@@ -405,6 +405,7 @@ bool LC_ActionOffsetCurveRestoreOriginal::doTriggerModifications(LC_DocumentModi
         else if (!curve->isVisible()) outcome.refusal = tr("Target is hidden.");
         else if (curve->isLocked()) outcome.refusal = tr("Target is locked.");
         else if (!curve->isDefined()) outcome.refusal = tr("Target has no editable definition.");
+        else if (curve->sourceDefinition()) outcome.refusal = tr("Target has no editable ellipse definition.");
         else if (!curve->isConsistent()) outcome.refusal = tr("Target cache no longer matches its definition.");
 
         std::unique_ptr<LC_OffsetCurveEditSnapshot> snapshot;
@@ -414,8 +415,12 @@ bool LC_ActionOffsetCurveRestoreOriginal::doTriggerModifications(LC_DocumentModi
         }
         std::optional<Basis> basis;
         if (outcome.refusal.isEmpty()) {
-            basis = normalized(curve->definition().basis);
-            if (!basis) outcome.refusal = tr("Embedded source geometry cannot be normalized safely.");
+            auto original = curve->originalEllipse();
+            if (!original) outcome.refusal = tr("Target has no editable ellipse definition.");
+            else {
+                basis = normalized(original->getData());
+                if (!basis) outcome.refusal = tr("Embedded source geometry cannot be normalized safely.");
+            }
         }
         RS_Layer* layer = nullptr;
         RS_Pen pen;
@@ -446,7 +451,7 @@ bool LC_ActionOffsetCurveRestoreOriginal::doTriggerModifications(LC_DocumentModi
         auto* curve = entity && entity->getId() == prepared.target.id &&
             entity->rtti() == RS2::EntityOffsetCurve ? dynamic_cast<LC_OffsetCurve*>(entity) : nullptr;
         if (!curve || !curve->isVisible() || curve->isLocked() || !curve->isDefined() ||
-            !curve->isConsistent() || !prepared.snapshot->matches(*curve)) {
+            curve->sourceDefinition() || !curve->isConsistent() || !prepared.snapshot->matches(*curve)) {
             outcome.refusal = tr("Target changed while its original ellipse was prepared.");
         } else {
             // Effective layer attributes may change without changing the entity's ByLayer pen.

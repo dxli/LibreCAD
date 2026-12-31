@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -17,6 +18,7 @@
 #include "lc_action_offsetcurve_restoreoriginal.h"
 #include "lc_action_offsetcurve_updatesource.h"
 #include "lc_actiontestsupport.h"
+#include "lc_filtertestsupport.h"
 #include "lc_offsetcurveactiontestsupport.h"
 #include "lc_offsetcurveeditsnapshot.h"
 #include <QScopeGuard>
@@ -1403,6 +1405,107 @@ TEST_CASE("I source update preserves hidden context selection without duplicate 
     CHECK(selection.count(curve) == 1);
     CHECK(f.graphic.count() == 2);
     noUndo(f.graphic);
+}
+
+TEST_CASE("I restore refuses a line source and leaves the previous ellipse unrestored", tags) {
+    class UpdateProbe final : public LC_ActionOffsetCurveUpdateSource {
+    public:
+        using LC_ActionOffsetCurveUpdateSource::LC_ActionOffsetCurveUpdateSource;
+        using LC_ActionOffsetCurveUpdateSource::useSource;
+    };
+    Fixture f;
+    KeepSelected keep(true);
+    auto* curve = f.arc();
+    const auto originalBasis = curve->definition().basis;
+    auto* line = f.add(new RS_Line(&f.graphic, {-4, 0}, {4, 0}));
+    f.document().select(QList<RS_Entity*>{curve}, true);
+    UpdateProbe update(&f.context);
+    update.init(0);
+    update.setSourceKind(LC_OffsetSourceGeometry::Kind::Line);
+    update.useSource(line);
+    lc::test::awaitUpdate(update);
+    REQUIRE(update.lastReport().updated == 1);
+    REQUIRE(update.lastReport().refused == 0);
+
+    LC_OffsetCurve* updated = nullptr;
+    for (auto* entity : f.document())
+        if (entity && !entity->isDeleted() && entity->rtti() == RS2::EntityOffsetCurve)
+            updated = static_cast<LC_OffsetCurve*>(entity);
+    REQUIRE(updated);
+    REQUIRE(updated->sourceDefinition());
+    CHECK(updated->sourceDefinition()->source.kind() == LC_OffsetSourceGeometry::Kind::Line);
+    CHECK_FALSE(updated->originalEllipse());
+    sameBasis(updated->definition().basis, originalBasis);
+    const auto countAfterUpdate = f.graphic.count();
+    const auto undosAfterUpdate = f.graphic.countUndoCycles();
+    REQUIRE(undosAfterUpdate >= 1);
+
+    f.start({updated});
+    counts(*f.action, 0, 0, 1);
+    REQUIRE(f.action->lastReport().outcomes.size() == 1);
+    CHECK_FALSE(f.action->lastReport().outcomes.front().refusal.isEmpty());
+    CHECK(f.liveEllipses().isEmpty());
+    CHECK(f.graphic.count() == countAfterUpdate);
+    CHECK(f.graphic.countUndoCycles() == undosAfterUpdate);
+    CHECK_FALSE(updated->isDeleted());
+    REQUIRE(updated->sourceDefinition());
+
+    REQUIRE(f.graphic.undo());
+    LC_OffsetCurve* restoredDefinition = nullptr;
+    for (auto* entity : f.document())
+        if (entity && !entity->isDeleted() && entity->rtti() == RS2::EntityOffsetCurve)
+            restoredDefinition = static_cast<LC_OffsetCurve*>(entity);
+    REQUIRE(restoredDefinition);
+    REQUIRE(restoredDefinition->hasEditableDefinition());
+    f.start({restoredDefinition});
+    counts(*f.action, 1, 0, 0);
+    REQUIRE(f.liveEllipses().size() == 1);
+    sameBasis(f.liveEllipses().front()->getData(), originalBasis);
+}
+
+TEST_CASE("I restore refuses a reopened line source and leaves the previous ellipse unrestored", tags) {
+    class UpdateProbe final : public LC_ActionOffsetCurveUpdateSource {
+    public:
+        using LC_ActionOffsetCurveUpdateSource::LC_ActionOffsetCurveUpdateSource;
+        using LC_ActionOffsetCurveUpdateSource::useSource;
+    };
+    Fixture f;
+    KeepSelected keep(true);
+    auto* curve = f.arc();
+    auto* line = f.add(new RS_Line(&f.graphic, {-4, 0}, {4, 0}));
+    f.document().select(QList<RS_Entity*>{curve}, true);
+    UpdateProbe update(&f.context);
+    update.init(0);
+    update.setSourceKind(LC_OffsetSourceGeometry::Kind::Line);
+    update.useSource(line);
+    lc::test::awaitUpdate(update);
+    REQUIRE(update.lastReport().updated == 1);
+
+    const auto path = std::filesystem::temp_directory_path() / "offset-restore-line-source.dxf";
+    REQUIRE(lc::test::exportDrawing(f.graphic, path, RS2::FormatDXFRW2018));
+    Graphic reopened;
+    reopened.initForNewDocument();
+    REQUIRE(lc::test::importDrawing(reopened, path, RS2::FormatDXFRW2018));
+    f.view.setDocument(&reopened);
+    f.context.setDocumentAndView(&reopened, &f.view);
+
+    LC_OffsetCurve* updated = nullptr;
+    for (auto* entity : reopened)
+        if (entity && !entity->isDeleted() && entity->rtti() == RS2::EntityOffsetCurve)
+            updated = static_cast<LC_OffsetCurve*>(entity);
+    REQUIRE(updated);
+    REQUIRE(updated->sourceDefinition());
+    CHECK(updated->sourceDefinition()->source.kind() == LC_OffsetSourceGeometry::Kind::Line);
+    CHECK_FALSE(updated->originalEllipse());
+    const auto count = reopened.count();
+
+    f.start({updated});
+    counts(*f.action, 0, 0, 1);
+    REQUIRE(f.action->lastReport().outcomes.size() == 1);
+    CHECK_FALSE(f.action->lastReport().outcomes.front().refusal.isEmpty());
+    CHECK(f.liveEllipses().isEmpty());
+    CHECK(reopened.count() == count);
+    noUndo(reopened);
 }
 
 TEST_CASE("R03 Restore seals peers after successful final points and ordinary duplicate callbacks",
