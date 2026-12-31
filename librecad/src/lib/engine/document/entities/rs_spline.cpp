@@ -780,7 +780,10 @@ void RS_Spline::fillDisplayComponents(
     const double b = breaks[k + 1];
     LC_CurveJet start;
     if (!tryEvaluateJet(a, LC_CurveEvaluationSide::Right, start)) {
-      return false;
+      start.point = getPointAt(a);
+      if (!start.point.valid) {
+        return false;
+      }
     }
     if (components.empty()) {
       components.emplace_back();
@@ -806,7 +809,10 @@ void RS_Spline::fillDisplayComponents(
       if (!tryEvaluateJet(t, end ? LC_CurveEvaluationSide::Left
                                  : LC_CurveEvaluationSide::Interior,
                          jet)) {
-        return false;
+        jet.point = getPointAt(t);
+        if (!jet.point.valid) {
+          return false;
+        }
       }
       components.back().push_back(jet.point);
     }
@@ -895,20 +901,26 @@ RS_Vector RS_Spline::getStartpoint() const {
   double t0 = 0.0;
   double t1 = 0.0;
   LC_CurveJet jet;
-  if (isClosed() || !getParameterDomain(t0, t1) ||
-      !tryEvaluateJet(t0, LC_CurveEvaluationSide::Right, jet)) {
+  if (isClosed() || !getParameterDomain(t0, t1)) {
     return RS_Vector(false);
   }
-  return jet.point;
+  if (tryEvaluateJet(t0, LC_CurveEvaluationSide::Right, jet)) {
+    return jet.point;
+  }
+  const RS_Vector point = getPointAt(t0);
+  return point.valid ? point : RS_Vector(false);
 }
 
 RS_Vector RS_Spline::getEndpoint() const {
   double t0 = 0.0;
   double t1 = 0.0;
   LC_CurveJet jet;
-  if (isClosed() || !getParameterDomain(t0, t1) ||
-      !tryEvaluateJet(t1, LC_CurveEvaluationSide::Left, jet)) {
+  if (isClosed() || !getParameterDomain(t0, t1)) {
     return RS_Vector(false);
+  }
+  if (!tryEvaluateJet(t1, LC_CurveEvaluationSide::Left, jet)) {
+    const RS_Vector point = getPointAt(t1);
+    return point.valid ? point : RS_Vector(false);
   }
   return jet.point;
 }
@@ -2303,7 +2315,7 @@ bool RS_Spline::validate() const {
   {
     size_t mult = 1;
     for (size_t i = 1; i < m_data.knotslist.size(); ++i) {
-      if (fabs(m_data.knotslist[i] - m_data.knotslist[i - 1]) < RS_TOLERANCE) {
+      if (m_data.knotslist[i] == m_data.knotslist[i - 1]) {
         ++mult;
         if (mult > degree + 1) {
             return false;
@@ -2322,7 +2334,7 @@ bool RS_Spline::validate() const {
 
     size_t mult_start = 0;
     for (size_t j = 0; j < m_data.knotslist.size(); ++j) {
-      if (fabs(m_data.knotslist[j] - k_start) < RS_TOLERANCE) {
+      if (m_data.knotslist[j] == k_start) {
           ++mult_start;
       }
       else {
@@ -2332,7 +2344,7 @@ bool RS_Spline::validate() const {
 
     size_t mult_end = 0;
     for (int j = static_cast<int>(m_data.knotslist.size()) - 1; j >= 0; --j) {
-      if (fabs(m_data.knotslist[j] - k_end) < RS_TOLERANCE) {
+      if (m_data.knotslist[j] == k_end) {
           ++mult_end;
       }
       else {
@@ -2348,10 +2360,10 @@ bool RS_Spline::validate() const {
     const double k_start = m_data.knotslist.front();
     const double k_end = m_data.knotslist.back();
 
-    if (fabs(m_data.knotslist[1] - k_start) < RS_TOLERANCE) {
+    if (m_data.knotslist[1] == k_start) {
         return false; // mult ≥ 2 at start
     }
-    if (fabs(m_data.knotslist[m_data.knotslist.size() - 2] - k_end) < RS_TOLERANCE) {
+    if (m_data.knotslist[m_data.knotslist.size() - 2] == k_end) {
         return false;
     }
   } else if (m_data.type == RS_SplineData::SplineType::WrappedClosed) {
@@ -2366,11 +2378,10 @@ bool RS_Spline::validate() const {
     const double k_start = m_data.knotslist.front();
     const double k_end = m_data.knotslist.back();
 
-    if (std::abs(m_data.knotslist[1] - k_start) < RS_TOLERANCE) {
+    if (m_data.knotslist[1] == k_start) {
         return false;
     }
-    if (std::abs(m_data.knotslist[m_data.knotslist.size() - 2] - k_end) <
-        RS_TOLERANCE) {
+    if (m_data.knotslist[m_data.knotslist.size() - 2] == k_end) {
         return false;
     }
   }
@@ -2518,10 +2529,15 @@ std::vector<double> RS_Spline::basisFunctions(const size_t i, const double u, co
 
     for (size_t r = 0; r < j; ++r) {
       // alpha = barycentric weight for current segment
-      const double alpha = N[r] / (right[r + 1] + left[j - r]);
-
-      N[r] = saved + (right[r + 1] * alpha);
-      saved = left[j - r] * alpha;
+      const double denom = right[r + 1] + left[j - r];
+      const double value = N[r];
+      if (denom > 0.0 && std::isfinite(denom)) {
+        N[r] = saved + value * (right[r + 1] / denom);
+        saved = value * (left[j - r] / denom);
+      } else {
+        N[r] = saved;
+        saved = 0.0;
+      }
     }
     // highest basis function for this j
     N[j] = saved;

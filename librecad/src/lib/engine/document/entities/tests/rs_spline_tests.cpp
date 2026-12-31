@@ -1240,6 +1240,77 @@ TEST_CASE("RS_Spline::tryEvaluateJet reports failure instead of a zero vector", 
     CHECK_FALSE(infinite.tryEvaluateJet(0.5, LC_CurveEvaluationSide::Interior, jet));
 }
 
+TEST_CASE("RS_Spline keeps a close representable knot span distinct", "[RS_Spline][close-knot]") {
+    const std::vector<RS_Vector> controls{{0, 0}, {1, 2}, {2, -1}, {3, 1}, {4, 0}};
+    const auto cubic = [&](double interior) {
+        return makeSpline(3, controls, {0, 0, 0, 0, interior, 1, 1, 1, 1});
+    };
+
+    SECTION("An exact extra start knot is rejected") {
+        RS_Spline spline = cubic(0.0);
+        CHECK_FALSE(spline.validate());
+        CHECK(spline.count() == 0);
+    }
+
+    for (const double interior : {std::nextafter(RS_TOLERANCE, 0.0), RS_TOLERANCE,
+                                  std::nextafter(RS_TOLERANCE, 1.0), 1e-12}) {
+        INFO("interior = " << interior);
+        RS_Spline spline = cubic(interior);
+        REQUIRE(spline.validate());
+        CHECK(spline.getBreakParameters() == std::vector<double>{0.0, interior, 1.0});
+        CHECK(compareVector(spline.getStartpoint(), controls.front(), 1e-12));
+        LC_CurveJet left;
+        LC_CurveJet right;
+        REQUIRE(spline.tryEvaluateJet(interior, LC_CurveEvaluationSide::Left, left));
+        REQUIRE(spline.tryEvaluateJet(interior, LC_CurveEvaluationSide::Right, right));
+        CHECK(compareVector(left.point, right.point, 1e-9));
+        CHECK(spline.count() > 0);
+    }
+}
+
+TEST_CASE("RS_Spline evaluates a close line span and a tiny unrepresentable derivative span",
+          "[RS_Spline][close-knot]") {
+    const auto line = [](double end) {
+        return makeSpline(1, {{0, 0}, {1, 0}}, {0, 0, end, end});
+    };
+
+    SECTION("A span of 1e-12 stays editable and displays") {
+        const double end = 1e-12;
+        RS_Spline spline = line(end);
+        REQUIRE(spline.validate());
+        CHECK(compareVector(spline.getPointAt(0.5 * end), RS_Vector{0.5, 0.0}, 1e-12));
+        LC_CurveJet jet;
+        REQUIRE(spline.tryEvaluateJet(0.5 * end, LC_CurveEvaluationSide::Interior, jet));
+        CHECK(compareVector(jet.point, RS_Vector{0.5, 0.0}, 1e-12));
+        CHECK(jet.first.x * end == Approx(1.0).margin(1e-9));
+        CHECK(spline.count() > 0);
+    }
+
+    SECTION("A span of 4 denorm_min keeps the locus when world derivatives overflow") {
+        const double end = 4.0 * std::numeric_limits<double>::denorm_min();
+        RS_Spline spline = line(end);
+        REQUIRE(spline.validate());
+        CHECK(compareVector(spline.getStartpoint(), RS_Vector{0.0, 0.0}, 1e-12));
+        CHECK(compareVector(spline.getEndpoint(), RS_Vector{1.0, 0.0}, 1e-12));
+        CHECK(compareVector(spline.getPointAt(0.0), RS_Vector{0.0, 0.0}, 1e-12));
+        CHECK(compareVector(spline.getPointAt(0.5 * end), RS_Vector{0.5, 0.0}, 1e-12));
+        CHECK(compareVector(spline.getPointAt(end), RS_Vector{1.0, 0.0}, 1e-12));
+        CHECK(compareVector(RS_Spline::evaluateNURBS(spline.getData(), 0.5 * end), RS_Vector{0.5, 0.0}, 1e-12));
+        LC_CurveJet jet;
+        const bool jetOk = spline.tryEvaluateJet(0.5 * end, LC_CurveEvaluationSide::Interior, jet);
+        if (jetOk) {
+            CHECK(compareVector(jet.point, RS_Vector{0.5, 0.0}, 1e-12));
+            CHECK(std::isfinite(jet.first.x * end));
+            CHECK(jet.first.x * end == Approx(1.0).margin(1e-6));
+        } else {
+            CHECK_FALSE(jet.point.valid);
+        }
+        CHECK(spline.count() > 0);
+        REQUIRE(spline.entityAt(0) != nullptr);
+        CHECK(compareVector(spline.entityAt(0)->getStartpoint(), RS_Vector{0.0, 0.0}, 1e-12));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Repaired legacy paths. These changed shipping behaviour: open splines now
 // report their endpoints (they reported none), and the derivative-based helpers

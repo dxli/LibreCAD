@@ -222,12 +222,13 @@ bool LC_SplineHelper::clampPreservingShape(RS_SplineData &splineData) {
   if (!(start < end)) {
     return false;
   }
-  // knots validate() counts as equal to an end are the same knot here
+  // Only an exactly repeated end knot is the same knot. A close but
+  // representable value stays distinct so clamping cannot move the curve.
   for (double &k : knots) {
-    if (std::abs(k - start) <= RS_TOLERANCE) {
+    if (k == start) {
       k = start;
     }
-    else if (std::abs(k - end) <= RS_TOLERANCE) {
+    else if (k == end) {
       k = end;
     }
   }
