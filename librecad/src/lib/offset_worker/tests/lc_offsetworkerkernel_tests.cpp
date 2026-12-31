@@ -742,6 +742,36 @@ TEST_CASE("offset child CheckThrough checks raw membership without generation C 
     }
 }
 
+TEST_CASE("offset child CheckThrough rejects an off-curve control on a disconnected cubic",
+          "[lc-offsetcurve][worker-kernel][through][disconnected]") {
+    RS_SplineData cache{3, false};
+    cache.controlPoints = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {10, 5}, {11, 5}, {12, 8}, {13, 5}};
+    cache.knotslist = {0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2};
+    cache.weights.assign(cache.controlPoints.size(), 1.);
+    geo::WorkBudget budget;
+    const auto layout = geo::inspectCacheLayout(cache, budget);
+    REQUIRE(layout.status == geo::CacheLayoutStatus::Ok);
+    REQUIRE(layout.spanCount() == 2);
+
+    req::CheckThrough op{cache, definition(), .01, {12, 8}, {}};
+    const auto missed = LC_OffsetWorkerKernel::run({token, op});
+    const auto& rejected = native(missed, 4);
+    CHECK(rejected.refusal == LC_OffsetCurveRefusal::ThroughNotOnCache);
+    CHECK_FALSE(rejected.curve);
+    CHECK_FALSE(rejected.changed);
+
+    for (const RS_Vector point : {RS_Vector{0, 0}, RS_Vector{3, 0}, RS_Vector{10, 5},
+                                  RS_Vector{13, 5}, RS_Vector{1.5, 0}}) {
+        CAPTURE(point.x, point.y);
+        op.point = point;
+        const auto checked = LC_OffsetWorkerKernel::run({token, op});
+        const auto& membership = native(checked, 4);
+        CHECK(membership.refusal == LC_OffsetCurveRefusal::None);
+        CHECK_FALSE(membership.curve);
+        CHECK_FALSE(membership.changed);
+    }
+}
+
 TEST_CASE("offset child CheckThrough retains bounded layout and membership refusal prefixes",
           "[lc-offsetcurve][worker-kernel][through][limits]") {
     req::CheckThrough op{lineCache(), definition(), .01, {-3, 0}, {}};

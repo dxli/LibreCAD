@@ -12,7 +12,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 #include <boost/multiprecision/cpp_int.hpp>
 
@@ -88,15 +91,46 @@ bool containsThroughPoint(const RS_Spline &cache, const RS_Vector &point, const 
         if (count > cap - used) return false;
         used += count; return true;
     };
-    // C admitted a clamped line/Bezier chain with unit weights and degree-fold
-    // interior knots. Its span endpoints are these exact stored control points.
+    // C admitted a clamped line/Bezier chain with unit weights. Interior knots
+    // of multiplicity degree keep a connected join; multiplicity degree+1 starts
+    // a new span. A disconnected join therefore has two independent endpoints,
+    // which a control-index step of degree would skip or treat as interior.
     const auto &data = cache.getData();
-    for (std::size_t i = 0; i < data.controlPoints.size(); i += data.degree) {
-        if (work.vertices == maxVertices || work.distancePairs == maxPairs) return false;
+    const std::size_t degree = data.degree;
+    const std::size_t controls = data.controlPoints.size();
+    if ((degree != 1 && degree != 3) || controls < degree + 1 ||
+        data.knotslist.size() != controls + degree + 1)
+        return false;
+    const auto visitEndpoint = [&](const std::size_t index) -> std::optional<bool> {
+        if (index >= controls || work.vertices == maxVertices || work.distancePairs == maxPairs)
+            return false;
         ++work.vertices; ++work.distancePairs;
-        const auto &p = data.controlPoints[i];
+        const auto &p = data.controlPoints[index];
         const Exact dx = px - Exact(p.x), dy = py - Exact(p.y);
         if (dx*dx + dy*dy <= squaredTolerance) return true;
+        return std::nullopt;
+    };
+    std::vector<std::pair<std::size_t, std::size_t>> groups;
+    for (std::size_t begin = 0; begin < data.knotslist.size();) {
+        std::size_t end = begin + 1;
+        while (end < data.knotslist.size() && data.knotslist[end] == data.knotslist[begin]) ++end;
+        groups.push_back({begin, end});
+        begin = end;
+    }
+    if (groups.size() < 2) return false;
+    std::size_t controlOffset = 0;
+    std::optional<std::size_t> previousEnd;
+    for (std::size_t group = 0; group + 1 < groups.size(); ++group) {
+        if (controlOffset > controls - (degree + 1)) return false;
+        const std::size_t start = controlOffset;
+        const std::size_t finish = controlOffset + degree;
+        if (!previousEnd || start != *previousEnd) {
+            if (const auto hit = visitEndpoint(start)) return *hit;
+        }
+        if (const auto hit = visitEndpoint(finish)) return *hit;
+        previousEnd = finish;
+        if (group + 2 < groups.size())
+            controlOffset += groups[group + 1].second - groups[group + 1].first;
     }
     const auto breaks = cache.getBreakParameters();
     struct Domain { double a, b; unsigned depth; };
