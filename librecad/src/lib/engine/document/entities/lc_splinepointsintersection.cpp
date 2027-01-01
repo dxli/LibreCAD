@@ -1132,6 +1132,283 @@ static RS_VectorSolutions getLocalConicSegmentIntersect(const RS_Entity& entity,
     return result;
 }
 
+// Curved spline-points pieces against a full circle or ellipse. The implicit
+// conic is formed in the entity's local frame so a large drawing origin cannot
+// cancel the radius, and each distinct root is published once.
+struct LocalConicFrame {
+    RS_Vector center;
+    RS_Vector major{1.0, 0.0};
+    double majorLength = 1.0;
+    double ratio = 1.0;
+};
+
+static bool localConicFrame(const RS_Entity& entity, LocalConicFrame& frame) {
+    frame.center = entity.getCenter();
+    if (!finiteIntersectionPoint(frame.center)) {
+        return false;
+    }
+    if (entity.rtti() == RS2::EntityCircle) {
+        const double radius = entity.getRadius();
+        if (!std::isfinite(radius) || radius <= 0.0) {
+            return false;
+        }
+        frame.major = {radius, 0.0};
+        frame.majorLength = radius;
+        frame.ratio = 1.0;
+        return true;
+    }
+    if (entity.rtti() != RS2::EntityEllipse) {
+        return false;
+    }
+    const auto& ellipse = static_cast<const RS_Ellipse&>(entity);
+    frame.major = ellipse.getMajorP();
+    frame.ratio = ellipse.getRatio();
+    frame.majorLength = frame.major.magnitude();
+    return finiteIntersectionPoint(frame.major) && std::isfinite(frame.ratio) && frame.ratio > 0.0
+        && std::isfinite(frame.majorLength) && frame.majorLength > 0.0;
+}
+
+static RS_Vector toUnitConic(const LocalConicFrame& frame, const RS_Vector& point) {
+    const RS_Vector local = point - frame.center;
+    const double major2 = frame.majorLength * frame.majorLength;
+    return {local.dotP(frame.major) / major2,
+            local.dotP(RS_Vector{-frame.major.y, frame.major.x}) / (frame.ratio * major2),
+            point.z};
+}
+
+static RS_Vector fromUnitConic(const LocalConicFrame& frame, const RS_Vector& unit, const double z) {
+    return {frame.center.x + unit.x * frame.major.x - unit.y * frame.ratio * frame.major.y,
+            frame.center.y + unit.x * frame.major.y + unit.y * frame.ratio * frame.major.x,
+            z};
+}
+
+static double unitConicResidual(const RS_Vector& a, const RS_Vector& b, const RS_Vector& c, const double t) {
+    const double u = 1.0 - t;
+    const double x = a.x * u * u + 2.0 * b.x * t * u + c.x * t * t;
+    const double y = a.y * u * u + 2.0 * b.y * t * u + c.y * t * t;
+    return x * x + y * y - 1.0;
+}
+
+static double unitConicDerivative(const RS_Vector& a, const RS_Vector& b, const RS_Vector& c, const double t) {
+    const double u = 1.0 - t;
+    const double x = a.x * u * u + 2.0 * b.x * t * u + c.x * t * t;
+    const double y = a.y * u * u + 2.0 * b.y * t * u + c.y * t * t;
+    const double dx = 2.0 * ((b.x - a.x) * u + (c.x - b.x) * t);
+    const double dy = 2.0 * ((b.y - a.y) * u + (c.y - b.y) * t);
+    return 2.0 * (x * dx + y * dy);
+}
+
+static void appendDistinctHit(RS_VectorSolutions& hits, const RS_Vector& point) {
+    if (!finiteIntersectionPoint(point)) {
+        return;
+    }
+    for (const RS_Vector& kept : hits) {
+        if (kept.distanceTo(point) <= 1e-9) {
+            return;
+        }
+    }
+    hits.push_back(point);
+}
+
+static double polynomialValue(const std::vector<double>& coefficients, const double x) {
+    double value = 0.0;
+    for (size_t i = coefficients.size(); i-- > 0;) {
+        value = value * x + coefficients[i];
+    }
+    return value;
+}
+
+static std::vector<double> realPolynomialRoots(std::vector<double> coefficients) {
+    // Isolate real roots from derivative critical points. A tangent root can
+    // touch zero without a sign change, so a small critical residual is kept.
+    while (coefficients.size() > 1 && std::abs(coefficients.back()) <= 1e-18) {
+        coefficients.pop_back();
+    }
+    if (coefficients.size() <= 1) {
+        return {};
+    }
+    if (coefficients.size() == 2) {
+        return {-coefficients[0] / coefficients[1]};
+    }
+    if (coefficients.size() == 3) {
+        return RS_Math::quadraticSolver({coefficients[1] / coefficients[2], coefficients[0] / coefficients[2]});
+    }
+
+    std::vector<double> derivative;
+    for (size_t i = 1; i < coefficients.size(); ++i) {
+        derivative.push_back(coefficients[i] * static_cast<double>(i));
+    }
+    std::vector<double> knots = realPolynomialRoots(derivative);
+    knots.push_back(-1.0);
+    knots.push_back(2.0);
+    std::sort(knots.begin(), knots.end());
+    knots.erase(std::unique(knots.begin(), knots.end(), [](const double a, const double b) {
+        return std::abs(a - b) <= 1e-14;
+    }), knots.end());
+
+    std::vector<double> roots;
+    const auto consider = [&](double t) {
+        if (!std::isfinite(t)) {
+            return;
+        }
+        for (int step = 0; step < 10; ++step) {
+            const double value = polynomialValue(coefficients, t);
+            const double slope = polynomialValue(derivative, t);
+            if (!std::isfinite(value) || !std::isfinite(slope) || std::abs(slope) <= 1e-18) {
+                break;
+            }
+            const double next = t - value / slope;
+            if (!std::isfinite(next)) {
+                break;
+            }
+            t = next;
+        }
+        const double scale = std::max(1.0, std::abs(t));
+        if (std::abs(polynomialValue(coefficients, t)) <= 1e-10 * scale) {
+            roots.push_back(t);
+        }
+    };
+    for (const double knot : knots) {
+        if (std::abs(polynomialValue(coefficients, knot)) <= 1e-10 * std::max(1.0, std::abs(knot))) {
+            consider(knot);
+        }
+    }
+    for (size_t i = 1; i < knots.size(); ++i) {
+        double left = knots[i - 1];
+        double right = knots[i];
+        double fLeft = polynomialValue(coefficients, left);
+        const double fRight = polynomialValue(coefficients, right);
+        if (!std::isfinite(fLeft) || !std::isfinite(fRight) || fLeft == 0.0 || fRight == 0.0 || (fLeft > 0.0) == (fRight > 0.0)) {
+            continue;
+        }
+        for (int step = 0; step < 80; ++step) {
+            const double mid = 0.5 * (left + right);
+            const double fMid = polynomialValue(coefficients, mid);
+            if (!std::isfinite(fMid) || fMid == 0.0) {
+                left = right = mid;
+                break;
+            }
+            if ((fLeft > 0.0) == (fMid > 0.0)) {
+                left = mid;
+                fLeft = fMid;
+            }
+            else {
+                right = mid;
+            }
+        }
+        consider(0.5 * (left + right));
+    }
+    std::sort(roots.begin(), roots.end());
+    roots.erase(std::unique(roots.begin(), roots.end(), [](const double a, const double b) {
+        return std::abs(a - b) <= 1e-12;
+    }), roots.end());
+    return roots;
+}
+
+static void addLocalConicQuadIntersect(RS_VectorSolutions& hits, const LocalConicFrame& frame,
+                                const RS_Vector& start, const RS_Vector& control, const RS_Vector& end) {
+    if (!finiteIntersectionPoint(start) || !finiteIntersectionPoint(control) || !finiteIntersectionPoint(end)) {
+        return;
+    }
+    const RS_Vector a = toUnitConic(frame, start);
+    const RS_Vector b = toUnitConic(frame, control);
+    const RS_Vector c = toUnitConic(frame, end);
+    if (!std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(b.x) || !std::isfinite(b.y)
+        || !std::isfinite(c.x) || !std::isfinite(c.y)) {
+        return;
+    }
+
+    const RS_Vector quadA = c - b * 2.0 + a;
+    const RS_Vector quadB = (b - a) * 2.0;
+    const RS_Vector quadC = a;
+    const long double aa = static_cast<long double>(quadA.x) * quadA.x + static_cast<long double>(quadA.y) * quadA.y;
+    const long double ab = static_cast<long double>(quadA.x) * quadB.x + static_cast<long double>(quadA.y) * quadB.y;
+    const long double ac = static_cast<long double>(quadA.x) * quadC.x + static_cast<long double>(quadA.y) * quadC.y;
+    const long double bb = static_cast<long double>(quadB.x) * quadB.x + static_cast<long double>(quadB.y) * quadB.y;
+    const long double bc = static_cast<long double>(quadB.x) * quadC.x + static_cast<long double>(quadB.y) * quadC.y;
+    const long double cc = static_cast<long double>(quadC.x) * quadC.x + static_cast<long double>(quadC.y) * quadC.y;
+    const std::vector<double> roots = realPolynomialRoots({
+        static_cast<double>(cc - 1.0L),
+        static_cast<double>(2.0L * bc),
+        static_cast<double>(2.0L * ac + bb),
+        static_cast<double>(2.0L * ab),
+        static_cast<double>(aa)
+    });
+
+    for (double t : roots) {
+        if (!std::isfinite(t) || t < -RS_TOLERANCE || t > 1.0 + RS_TOLERANCE) {
+            continue;
+        }
+        t = std::min(1.0, std::max(0.0, t));
+        for (int step = 0; step < 8; ++step) {
+            const double residual = unitConicResidual(a, b, c, t);
+            const double slope = unitConicDerivative(a, b, c, t);
+            if (!std::isfinite(residual) || !std::isfinite(slope) || std::abs(slope) <= 1e-18) {
+                break;
+            }
+            const double next = t - residual / slope;
+            if (!std::isfinite(next)) {
+                break;
+            }
+            t = std::min(1.0, std::max(0.0, next));
+            if (std::abs(residual) <= 1e-16) {
+                break;
+            }
+        }
+        if (std::abs(unitConicResidual(a, b, c, t)) > 1e-10) {
+            continue;
+        }
+        const double u = 1.0 - t;
+        const RS_Vector unit{a.x * u * u + 2.0 * b.x * t * u + c.x * t * t,
+                             a.y * u * u + 2.0 * b.y * t * u + c.y * t * t};
+        const RS_Vector world = getQuadAtPoint(start, control, end, t);
+        appendDistinctHit(hits, fromUnitConic(frame, unit, world.z));
+    }
+}
+
+static RS_VectorSolutions localConicSplineIntersect(const LC_SplinePoints& spline, const RS_Entity& entity) {
+    RS_VectorSolutions hits;
+    LocalConicFrame frame;
+    if (!localConicFrame(entity, frame)) {
+        return hits;
+    }
+    const auto& controls = spline.getData().controlPoints;
+    const size_t n = controls.size();
+    if (n < 3) {
+        return hits;
+    }
+    if (spline.isClosed()) {
+        RS_Vector start = midpoint(controls[n - 1], controls[0]);
+        addLocalConicQuadIntersect(hits, frame, start, controls[0], midpoint(controls[0], controls[1]));
+        RS_Vector end = midpoint(controls[0], controls[1]);
+        for (size_t i = 1; i < n - 1; ++i) {
+            start = end;
+            end = midpoint(controls[i], controls[i + 1]);
+            addLocalConicQuadIntersect(hits, frame, start, controls[i], end);
+        }
+        addLocalConicQuadIntersect(hits, frame, end, controls[n - 1], midpoint(controls[n - 1], controls[0]));
+        return hits;
+    }
+
+    RS_Vector start = controls[0];
+    RS_Vector control = controls[1];
+    RS_Vector end = controls[2];
+    if (n < 4) {
+        addLocalConicQuadIntersect(hits, frame, start, control, end);
+        return hits;
+    }
+    end = midpoint(controls[1], controls[2]);
+    addLocalConicQuadIntersect(hits, frame, start, control, end);
+    for (size_t i = 2; i < n - 2; ++i) {
+        start = end;
+        control = controls[i];
+        end = midpoint(controls[i], controls[i + 1]);
+        addLocalConicQuadIntersect(hits, frame, start, control, end);
+    }
+    addLocalConicQuadIntersect(hits, frame, end, controls[n - 2], controls[n - 1]);
+    return hits;
+}
+
 RS_VectorSolutions LC_SplinePoints::getQuadraticIntersect(const RS_Entity* e1) const {
     RS_VectorSolutions ret;
 
@@ -1147,6 +1424,9 @@ RS_VectorSolutions LC_SplinePoints::getQuadraticIntersect(const RS_Entity* e1) c
     const bool fullEllipse=ellipse && !ellipse->isEllipticArc();
     if (!m_data.closed && n == 2 && (fullCircle || fullEllipse)) {
         return getLocalConicSegmentIntersect(*e1, m_data.controlPoints[0], m_data.controlPoints[1]);
+    }
+    if (n >= 3 && (fullCircle || fullEllipse)) {
+        return localConicSplineIntersect(*this, *e1);
     }
 
     LC_Quadratic lcQuad = e1->getQuadratic();
