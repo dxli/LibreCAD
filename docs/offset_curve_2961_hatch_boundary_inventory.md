@@ -156,8 +156,8 @@ import refusal and source-preserving reopen cases do not close H1–H5.
 ## Qualification receipt
 
 These commands ran on code and test SHA
-`71b2b24e090c5a3dcad75540e8a0df4e93dcc69b`, parent hatch head
-`09a9eaa6b9b963a84050a1f017067a6c4c4e08c3`. This receipt does not close H
+`df64df42818dcd726d68437beaf7ffd6f2d85439`, parent hatch head
+`9db354da266717dc2c50fa78a1fb2be99ad756b6`. This receipt does not close H
 or advance H1–H5 credit.
 
 Platform: Darwin arm64, macOS 27.3.1, Apple clang 21.0.0, Qt 6.12.1.
@@ -186,65 +186,65 @@ and `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `build/librecad_tests` | `613cb5c836c4f957b30e357e6ae44527487366bd3631aa38c622ca79d959e4d6` |
-| `build/librecad_hatch_tests` | `7f6f5df0fc6f369ba582e985058caa0bca278c092ac82b7f1a7a079b652ede0e` |
-| `build/librecad_dxf_fast_tests` | `1b51dba7abdb34f803cabf054908294644ead9bc17c3ea17ada7a65675da3d23` |
+| `build/librecad_tests` | `a532721a41c9c113fe22d56beef532ed7d1e2078b9301831c547d395ffeebf2c` |
+| `build/librecad_hatch_tests` | `bae0667bb5c98e53a0d59e6def37ad3b99a54180f174e2d456e0da67ec37724b` |
+| `build/librecad_dxf_fast_tests` | `f1c4b5e8fd252184767e7b7fe1cf932d30ef5ac2d9a4e140f848c1c51730601e` |
 | `CMakeLists.txt` | `a78a032c09d3bc8b8c417d728d42a116ffe2226f2862888453ce48efecd15d07` |
 | `rs_hatch.cpp` | `5f89518db872bf676a992addc534ade3b84bb3f1fdcbcae607eed1d2e709affa` |
 | `rs_hatch.h` | `e583e11c3fc795d5ad921c72f65bf395802b757d191dbf66e554c5af5f42bca5` |
 | `lc_filterdxfrwannotationwriters.cpp` | `06eb172f3a897af3ba16c845966623eb71cb4a66451ad331e3196e4d943de077` |
 | `lc_filterdxfrwimportannotations.cpp` | `0f0b13fddd0d41441a897bbe095234bb82507d836438b5de9c91612afce96d43` |
 | `rs_filterdxfrw.h` | `efa1c1e4cd93dbd5bd67817246c0241f7f5f267d70dd935066f07ea4c179c567` |
-| `lc_hatch_reopen_tests.cpp` | `37cd3ed028ab987da6a9b5fd81a5d3d5adcde884a79236a25f633c25757a0cf3` |
+| `lc_hatch_reopen_tests.cpp` | `e3b26bb497bcefc8427b45befe9c50205855bc8f364f7dafbdcdd2135249e908` |
 
 ### RelWithDebInfo commands and counts
 
 | Command | Cases | Assertions | Log SHA-256 |
 | --- | --- | --- | --- |
-| `./build/librecad_tests "[h3]"` | 14 | 795 | `4cc4431f12c0f3762b4a8a7517c0aeb5fbf5f3b88fbf5cdd9701c60656540899` |
-| `./build/librecad_hatch_tests "[h3]"` | 14 | 795 | `3045a4eca6461e71fd7fda2046fac0ad7303b30f55e465f6548c984b4c91ca78` |
-| `./build/librecad_dxf_fast_tests "[h3]"` | 14 | 795 | `342758f76b5bd1f5bc337d3f3a41d8b9853b5ebf240e437904fd1a765a520616` |
-| `./build/librecad_tests "[h2]"` | 12 | 106 | `883a879371966406c1a966abc4b5c5de866ef628dcca42bf13781da6e3212f0c` |
-| `./build/librecad_hatch_tests "[h2]"` | 12 | 106 | `92532124e6051ec94f0d2decb225bf032518558fa67d2df64604d883aa6cd4c2` |
-| `./build/librecad_dxf_fast_tests "[h2]"` | 12 | 106 | `50f78afc044e525e01be0549c6861044dd0b8f7d7085537a387ef18445fac7a9` |
-| `./build/librecad_tests "[h1]"` | 18 | 147 | `56f9d8e36e6adcadaf1a5591f40dadc05d680609227ef402f97e3b16fa714c4d` |
-| `./build/librecad_hatch_tests "[h1]"` | 18 | 147 | `fc1533f05db8ec1fa18b676d4651f7e446ce526b1050d3e3d0f2cb54262eb8f9` |
-| `./build/librecad_tests "[rs_hatch]"` | 54 | 198 | `22e60d4e41d10c9b963a6f24b7689b67f3198e121ce2b1f7669e68e568e90977` |
-| `./build/librecad_hatch_tests` | 323 | 158554 | `d9c6c17d80ddb5ffe103400bcf297aadb84b55e94edcac87c3159e73ae5fb196` |
-| `./build/librecad_tests "[copy][paste][hatch]"` | 5 | 106 | `448d2e7a9e050af92739f8a2180015fe38c4bbf4c812212709b4cb5ecb2557b1` |
-| `./build/librecad_tests "[hatch][spline]"` | 35 | 26549 | `fb235e4ecf49b3f3365c91241ecfdd73477c3239f6b93c6957aeb8273878cce9` |
-| `./build/librecad_tests "[hatch][spline][dxf],[hatch][spline][dwg]"` | 9 | 992 | `4a4b94e09685ba8f5dba961743f5c1c1479d19dc88104403756dc9bd07acfa9f` |
-| `./build/librecad_hatch_tests "[hatch][spline][near-unit]"` | 2 | 146 | `8e1f376e50fa14cb4d077d0bd0415e1f07bb6fed5267a1f74cc8458f04f9c4de` |
-| `./build/librecad_hatch_tests "[hatch][spline][periodic-net]"` | 9 | 21647 | `66ea7bcd43556b3d3d417bcadc7351daccb811069803901e75fd9ef141071ea7` |
-| `./build/librecad_tests "[hatch-export]"` | 15 | 236 | `ef78e63901231f0cf77d90b929af5d95480337c83f3a0faaf8a3883bb3c36d90` |
-| `./build/librecad_dxf_fast_tests "Elliptic arcs of a hatch boundary follow the DXF angles"` | 1 | 177 | `8f33ce4d58a1793e5562b9f16fe6e90d2d7bda1dd2245f1d15669d6fc97835c0` |
+| `./build/librecad_tests "[h3]"` | 15 | 826 | `f65430a1f871d25ddc5a546fda06ceaf248a551050c01d583ae5d78307f6af7e` |
+| `./build/librecad_hatch_tests "[h3]"` | 15 | 826 | `5db912dbbfe89b387e0c36e06a601382a265ca90c06183e855f2c2d75fc602ea` |
+| `./build/librecad_dxf_fast_tests "[h3]"` | 15 | 826 | `ef540e83921f98f8a6f43abf92905fa83146053fd1306fca257b5f4cb31b8b1e` |
+| `./build/librecad_tests "[h2]"` | 12 | 106 | `a05953a7534bde8e81e9ea6f76b1b554fb29adaeb2981333ba655e276eecaf2c` |
+| `./build/librecad_hatch_tests "[h2]"` | 12 | 106 | `71e65f838a7c40feb8e6bbd012c185a775014c08db1da096c521a918b48e6173` |
+| `./build/librecad_dxf_fast_tests "[h2]"` | 12 | 106 | `1c75567c204ace390b358ad81808ae36bbd2295bfae5351c00285040d67d6117` |
+| `./build/librecad_tests "[h1]"` | 18 | 147 | `db7af3b14a3c1250e9161fe4ec115650c5877e4ed3716e698c5e972a360421dd` |
+| `./build/librecad_hatch_tests "[h1]"` | 18 | 147 | `910adb8c237afb506aff62939e254891bd9f3c04cd760207cc5c3fcd32821b49` |
+| `./build/librecad_tests "[rs_hatch]"` | 54 | 198 | `07d1ad3aef5f6d1fd5d6f72e258da9abb6640dd52eb85a8dcc6bac954cc43aa7` |
+| `./build/librecad_hatch_tests` | 324 | 158585 | `774818250f6bc729372374bf960dd2f9ed7108662841d19bd66c082c60d46105` |
+| `./build/librecad_tests "[copy][paste][hatch]"` | 5 | 106 | `175230ca7e66d89c8aede262ba3c7e5ec8cc10a5789be2d460fc3b0b192c84d0` |
+| `./build/librecad_tests "[hatch][spline]"` | 36 | 26580 | `32836c0b745acd98fc1babbc8f1814bf602a19153b6878379a3801810a4bd169` |
+| `./build/librecad_tests "[hatch][spline][dxf],[hatch][spline][dwg]"` | 10 | 1023 | `ebcd2aa95cfb622f0024d2c4cb36c84fae93328e0ec4811e9c795dc8af1a286b` |
+| `./build/librecad_hatch_tests "[hatch][spline][near-unit]"` | 2 | 146 | `67fc55ae326ee00db1bb3d5f4d0931881fd4b37c311ae2e4ecad957ccb6304c2` |
+| `./build/librecad_hatch_tests "[hatch][spline][periodic-net]"` | 9 | 21647 | `82b0494161d62f0e4721feec8670cdf653de6820acecb8dc74b9418c2a3957e7` |
+| `./build/librecad_tests "[hatch-export]"` | 15 | 236 | `fca9515f9fe483e4d8549db1e7cd505359e32bc79dfc196193f7cc4ad4887070` |
+| `./build/librecad_dxf_fast_tests "Elliptic arcs of a hatch boundary follow the DXF angles"` | 1 | 177 | `d88717cdd80fb7b31f9623f65a130e6c891324c31da1961ddc1ecf59d9cf5b3e` |
 
 `./build/librecad_tests "[lc-hatchfix]"` ran 181 cases, 179 passed, 1
 failed, 1 skipped. The skip is `Hatch loop corpus dump` because
 `LC_HATCH_CORPUS` and `LC_HATCH_CORPUS_OUT` were unset. The remaining
 failure is the ODA MPOLYGON DWG import named above. Log SHA-256
-`7064e0c037bddb16e4cc7601f958e575a51b995cc948b67a456cce984ffee006`.
+`7d3d20bff18dc8bcaa88b3270454e240beed2a6b65b45427db983b33c490db7a`.
 
 ### ASan/UBSan identities
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `build-asan/librecad_tests` | `ae7c59001f7811f6a2faed1358acc209b7a5f7d1244e3af56741692975f6abfd` |
-| `build-asan/librecad_hatch_tests` | `6289a97d432ed2f7618d54aade615069ee74bc16bfce6a9b8952f595288df300` |
+| `build-asan/librecad_tests` | `6080bee18238e20cf8200ea01e6d4cc92efade6490ae764e6199776865bd0010` |
+| `build-asan/librecad_hatch_tests` | `38a063f7d6b227b7837d0501e54a4850e558ac9b1a183335feed55e54cac1e15` |
 
 ### ASan/UBSan commands and counts
 
 | Command | Cases | Assertions | Log SHA-256 |
 | --- | --- | --- | --- |
-| `./build-asan/librecad_tests "[h3]"` | 14 | 795 | `85923d75fa9e46e134b9df4505a001bbe7024981f8578b9df1ed0a5a4339afc8` |
-| `./build-asan/librecad_hatch_tests "[h3]"` | 14 | 795 | `82fe943d4e54232199b29c5445c0bb282a9d501050c22dba294a3c879abec796` |
-| `./build-asan/librecad_tests "[h2]"` | 12 | 106 | `e3a89daadad76dd619645981a7852b8dc17cc745502986ed47a8be33445ec54d` |
-| `./build-asan/librecad_hatch_tests "[h2]"` | 12 | 106 | `74be8c5d1aaa28599e1b0ba83cb41a8cc75f85b564b80f8b40a7d56f826d2968` |
-| `./build-asan/librecad_tests "[h1]"` | 18 | 147 | `5af44f37571da493df18b082e0d38cd61fc1aa8a0554cbdb80c61b01c8e7e75c` |
-| `./build-asan/librecad_hatch_tests "[h1]"` | 18 | 147 | `1e4c3091caf431cd356776dac1a64c7b4d25726586d50361f089a4fcf2ec2da5` |
-| `./build-asan/librecad_tests "[rs_hatch]"` | 54 | 198 | `d5a788545ace13d578f90eb2b6ad26f31fd6303bd12d66149ee154a53cefc171` |
-| `./build-asan/librecad_hatch_tests` | 323 | 158554 | `572c4c7619ca4ab90f01b29e92eec3fecba89a041f3be75584f21b61d5e1e96f` |
-| `./build-asan/librecad_tests "[hatch][spline]"` | 35 | 26549 | `4f9717decb3a9381fa1aee5a99168426217229e99a40c25ba4df64a4ca601410` |
+| `./build-asan/librecad_tests "[h3]"` | 15 | 826 | `8c0c56550f6069e89e7bf7dbfcf5f1dfab8bf25d63a867a5bcd2e37cf8fdccd8` |
+| `./build-asan/librecad_hatch_tests "[h3]"` | 15 | 826 | `f49665817b282d101e170cfdd45afbf7a0c2fef05c275448c324d59f95ed055a` |
+| `./build-asan/librecad_tests "[h2]"` | 12 | 106 | `f7f3b75a5205b2a74d0dcf90ed85bc8a7b2b960d2cd7bb42228185794f08d896` |
+| `./build-asan/librecad_hatch_tests "[h2]"` | 12 | 106 | `533102d5c1973a2a2be2eb5aa4c95c7ea87331632263a11e64562bbbee097d3a` |
+| `./build-asan/librecad_tests "[h1]"` | 18 | 147 | `bdf052435719e9fc85b1e2756804410b9b050ddb9fd9992a4e59b22fa066eb5e` |
+| `./build-asan/librecad_hatch_tests "[h1]"` | 18 | 147 | `e1c923223f0a4f4e61603228ede9eb57a10809229671f72a178d00e9aa78c297` |
+| `./build-asan/librecad_tests "[rs_hatch]"` | 54 | 198 | `4a62df0145a11ffc3142c9bb75c73af99f3b1af3670ba7dc9a8a90e2981a3ea7` |
+| `./build-asan/librecad_hatch_tests` | 324 | 158585 | `ada15c0ead4a49bfe45411c2371eaa15ae16d3abcadb93aa8d75a7b864bd8a94` |
+| `./build-asan/librecad_tests "[hatch][spline]"` | 36 | 26580 | `38e43d534f4d50a9417ab819d5e0aab7717fe4d13d4fabdd5c892ec71b873a2d` |
 
 The `[h3]` tag matches the hatch reopen cases. The `[h2]` tag matches
 the hatch import transaction cases, including the H3 gap check. The

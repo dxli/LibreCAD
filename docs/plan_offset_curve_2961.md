@@ -496,7 +496,8 @@ H5 feeds U3 and final platform qualification.
 
 H2 is implemented on `cursor/offset-hatch-import-4f9f` at
 `d0098d73c0a39cc22743999e119ca27b6a999c31`. H3 is in progress on
-`cursor/offset-hatch-reopen-4f9f`. H remains 0/5. D remains 0/8. Plan
+`cursor/offset-hatch-reopen-4f9f`. A fit-point-only hatch spline still
+imports as `LC_SplinePoints`. H remains 0/5. D remains 0/8. Plan
 totals stay 26/63 milestones and 7/21 gates. Coordinator verification
 is required before any H credit.
 
