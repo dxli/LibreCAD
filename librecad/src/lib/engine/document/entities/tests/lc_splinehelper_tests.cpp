@@ -25,6 +25,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+
 #include "lc_splinehelper.h"
 #include "rs_math.h"
 #include "rs_spline.h"
@@ -492,6 +494,44 @@ TEST_CASE("LC_SplineHelper clamps a spline without changing its curve", "[LC_Spl
             REQUIRE(data.knotslist == original.knotslist);
             REQUIRE(data.weights == original.weights);
             REQUIRE(data.controlPoints.size() == original.controlPoints.size());
+        }
+    }
+}
+
+TEST_CASE("LC_SplineHelper clamp keeps a close representable end knot", "[LC_SplineHelper][close-knot]") {
+    const std::vector<RS_Vector> points = {{0., 0.}, {1., 2.}, {2., -1.}, {3., 1.}, {4., 0.}};
+    const auto makeClamped = [&](double interior) {
+        RS_SplineData data(3, false);
+        data.controlPoints = points;
+        data.weights = std::vector<double>(points.size(), 1.);
+        data.knotslist = {0., 0., 0., 0., interior, 1., 1., 1., 1.};
+        data.type = RS_SplineData::SplineType::ClampedOpen;
+        return data;
+    };
+    const auto startOf = [](const RS_SplineData& data) {
+        return RS_Spline::evaluateNURBS(data, data.knotslist[data.degree]);
+    };
+
+    SECTION("An exact repeated start knot may drop out") {
+        RS_SplineData data = makeClamped(0.0);
+        REQUIRE(LC_SplineHelper::clampPreservingShape(data));
+        REQUIRE(data.controlPoints.size() == 4);
+        REQUIRE(data.knotslist == std::vector<double>{0., 0., 0., 0., 1., 1., 1., 1.});
+    }
+
+    for (const double interior : {std::nextafter(RS_TOLERANCE, 0.0), RS_TOLERANCE,
+                                  std::nextafter(RS_TOLERANCE, 1.0), 1e-12}) {
+        INFO("interior = " << interior);
+        const RS_SplineData original = makeClamped(interior);
+        RS_SplineData clamped = original;
+        REQUIRE(LC_SplineHelper::clampPreservingShape(clamped));
+        REQUIRE(clamped.knotslist == original.knotslist);
+        REQUIRE(clamped.controlPoints.size() == original.controlPoints.size());
+        REQUIRE(startOf(original).distanceTo(points.front()) < 1e-12);
+        REQUIRE(startOf(clamped).distanceTo(points.front()) < 1e-12);
+        for (int i = 0; i <= 20; ++i) {
+            const double t = i / 20.0;
+            REQUIRE(RS_Spline::evaluateNURBS(clamped, t).distanceTo(RS_Spline::evaluateNURBS(original, t)) < 1e-9);
         }
     }
 }

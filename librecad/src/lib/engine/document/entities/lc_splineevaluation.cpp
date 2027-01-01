@@ -251,7 +251,29 @@ LC_Interval productHull(const size_t n, const size_t m, const Product &product) 
 } // namespace
 
 RS_Vector RS_Spline::getPointAt(const double t) const {
-  return evaluateWithDerivs(t).pos;
+  const RS_Vector fromJet = evaluateWithDerivs(t).pos;
+  if (fromJet.valid) {
+    return fromJet;
+  }
+  double t0 = 0.0;
+  double t1 = 0.0;
+  if (!std::isfinite(t) || !getParameterDomain(t0, t1) || t < t0 || t > t1) {
+    return RS_Vector(false);
+  }
+  // A tiny span can keep a representable locus after the world-parameter
+  // derivative overflows. Other jet failures stay failures.
+  bool overflowScale = false;
+  for (size_t i = 1; i < m_data.knotslist.size(); ++i) {
+    const double span = m_data.knotslist[i] - m_data.knotslist[i - 1];
+    if (span > 0.0 && !std::isfinite(1.0 / span)) {
+      overflowScale = true;
+      break;
+    }
+  }
+  if (!overflowScale) {
+    return RS_Vector(false);
+  }
+  return evaluateNURBS(m_data, t);
 }
 
 bool RS_Spline::getParameterDomain(double &t0, double &t1) const {
