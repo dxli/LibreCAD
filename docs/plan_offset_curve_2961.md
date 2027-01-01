@@ -94,7 +94,7 @@ scaled witnesses where the operation or changed code makes them meaningful.
 | Properties and source choice | `librecad_offset_properties_dialog_tests` and `librecad_offset_properties_sheet_tests`. Source family selection/highlight, staged single and batch edits, and acceptance or refusal with undo behavior. | §4 checks placeholders, keyboard/compact layout, drawing selection, representative family changes and rollback in the packaged app. |
 | Restore Original | `lc_action_offsetcurve_restoreoriginal.cpp` and its registered tests. Restores a fresh entity from the embedded source with an independent undoable insertion. | §4 records restored type, location, attributes and undo/redo followed by Save As and reopen. |
 | Trim and Trim Two | `librecad_offset_trim_tests` for actions and `librecad_offset_source_persistence_tests` for typed sources and saved fragments. Both-operand profiles 19 and 44 are already implemented. | §4 dispositions the old intermittent results and checks plain fragments and atomic undo in the packaged app. §5 reruns invalidated or required candidate rows. |
-| Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` exercises painter paths, pattern and hatch use of displayed geometry. Output can remain usable as ordinary geometry without an editable definition. | S1–S3 cover their recorded spline cases. Close-knot, hatch topology and tiny closed-polyline reopen remain open. §§4–5 compare actual viewport and exported geometry after shared-path changes. |
+| Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` exercises painter paths, pattern and hatch use of displayed geometry. Output can remain usable as ordinary geometry without an editable definition. | S1–S3 cover their recorded spline cases. Close-knot is recorded on `cursor/offset-close-knot-spline-4f9f` and stays uncredited. Hatch topology and tiny closed-polyline reopen remain open. §§4–5 compare actual viewport and exported geometry after shared-path changes. |
 | File and worker interoperability | The app saves supported native carriers when admitted, and ordinary geometry otherwise. The focused source persistence test target, worker request/result/client targets, and independent fixture corpus cover different layers. | §1 covers cross-platform cache selection. §2 covers mixed fit data and persistence. §§4–5 check independent readers, relocation and installed runtime. |
 
 Do not infer feature coverage from worker capability alone. For a changed row,
@@ -429,7 +429,7 @@ Record whether each input retains editability or reopens as ordinary geometry.
 
 ## 3. Other spline correctness — 100.0% (9/9 milestones, 3/3 gates)
 
-S1–S3 are complete for their recorded candidates. Their contracts, test matrices and receipts are in the [completed-work archive](offset_curve_2961_completed_gates.md#completed-spline-gates-s1s3). Preserve those behaviors and rerun affected checks when their inputs change. The newly identified close-knot, spline-pair and cut work remains active below. See §5 for final checks.
+S1–S3 are complete for their recorded candidates. Their contracts, test matrices and receipts are in the [completed-work archive](offset_curve_2961_completed_gates.md#completed-spline-gates-s1s3). Preserve those behaviors and rerun affected checks when their inputs change. Close-knot is recorded below and stays uncredited. Spline-pair and cut work remains active. See §5 for final checks.
 
 ### Spline and topology regressions
 
@@ -439,6 +439,45 @@ S1–S3 are complete for their recorded candidates. Their contracts, test matric
 | Downstream consumers | Trace the same curve through import, bounds, stroke, nearest point, Explode, hatch edges, grip edits, offset generation and export/reopen. Verify endpoints, component count and continuity class. A visually plausible polyline can still omit a span. |
 | Quadratic arithmetic and intersections | Pair a true tangent with a shallow secant and an exterior case. Repeat with scaling, translations, reversed parameters, conics and nested spline pairs. Check count, domain, residual and distinct roots. A prefilter change alone cannot establish root completeness. |
 | Cut and closure | Trace `RS_Modification::cut` on spline points and check both clones, source and undo. For `RS_Polyline` contrast a deliberately authored closing edge of length ≤ `1e-4` with a roundoff gap. Preserve the intended child through endpoint edits, clone and nonuniform scale. Neither zero-only comparison nor raw endpoint equality distinguishes the two. |
+
+Close-knot receipt on `cursor/offset-close-knot-spline-4f9f`, from
+verified no-DWG head `7b35b28055f7c8988c3a378330ffc2062d19451a`.
+Implementation and tests are
+`a52a390931662cba63ecb6c3d8dcc884678bdba1`. This receipt does not
+credit H, H5, or any earlier close-knot branch. Plan totals stay
+H 0/5, D 0/8, 26/63 milestones and 7/21 gates.
+
+On the parent head, `[close-knot]` failed before any production
+change. `RS_Spline::validate` rejected a cubic whose interior knot
+was `nextafter(RS_TOLERANCE, 0)` and a line whose knots differed by
+`1e-12`. `LC_SplineHelper::clampPreservingShape` snapped an interior
+knot of `1e-10` onto the start. DXF import of that `1e-12` line
+stopped in `RS_FilterDXFRW::addSpline` with a bus error.
+
+The current head counts only exactly equal knots as repeats, leaves
+a close representable knot in place when clamping, and keeps the
+locus of `[0, 4 × denorm_min]` when a world-parameter derivative
+overflows. Stroke samples are scaled from the span ends. The same
+curves keep endpoints, bounds, stroke ends and nearest point, and
+the `1e-12` line, the cubic with interior knot `1e-12`, and the
+`4 × denorm_min` line survive DXF import and reopen.
+
+| Command | Cases | Result | Assertions |
+| --- | --- | --- | --- |
+| `./build/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+| `./build/librecad_tests "[close-knot]"` | 5 | 5 passed | 284 |
+| `./build/librecad_dxf_closed_spline_tests "[close-knot]"` | 1 | 1 passed | 106 |
+| `./build/librecad_spline_mirror_tests` | 105 | 105 passed | 8312 |
+| ASan `[close-knot]` spline, helper and DXF | 3 / 1 / 1 | passed | 71 / 107 / 106 |
+| `./build-nodwg/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+| `./build/librecad_hatch_tests` | 341 | 339 passed, 2 skipped | 159014 |
+| `./build-nodwg/librecad_hatch_tests` | 332 | 330 passed, 2 skipped | 154098 |
+| `./build-nodwg/librecad_dxf_fast_tests` | 896 | 893 passed, 3 skipped | 57079 |
+
+Hatch `[h3]` and `[h5]` counts match the verified no-DWG head. The
+shared importer still drops a nonzero closed-polyline edge of length
+`<= 1e-4`. AutoCAD, U3 and F2/F3 remain open. Coordinator
+verification is required before any close-knot credit.
 
 ### Integration checks
 

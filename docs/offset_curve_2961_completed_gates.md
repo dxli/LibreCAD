@@ -1533,8 +1533,10 @@ The source and two changed test files have SHA-256
 `9f3a6419d59e99f3656eafa477ebfc94acf7e64fef45be740cd1242073766fe9`.
 This requalifies the affected S2 display and R12 behavior on the local source
 tree; exact final-candidate platform checks remain under F2. Explode and hatch
-still require component-aware handling, and the separate close-knot and
-high-origin limitations remain open.
+still require component-aware handling, and the separate close-knot
+limitation stayed open at that historical snapshot. The later
+close-knot receipt is in the active plan and stays uncredited.
+The high-origin limitation remains open.
 
 **Replacement preparation:** `ab58dd89874d2f8448c991d6baf2b58f9a4ace30` classifies document selection domains
 by their actual C++ type before retirement, without calling overridable
