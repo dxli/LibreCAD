@@ -35,20 +35,30 @@
 #include <QHash>
 #include <QSet>
 
+#include "lc_dimstyle.h"
+#include "lc_dimstyleslist.h"
 #include "lc_linemath.h"
 #include "lc_insertexpansionvalidation.h"
+#include "lc_linetype.h"
 #include "lc_offsetcurvetransform.h"
+#include "lc_retaineddimensionresources.h"
+#include "lc_textstyle.h"
+#include "lc_textstylelist.h"
 #include "rs_arc.h"
 #include "rs_block.h"
 #include "rs_circle.h"
 #include "rs_clipboard.h"
 #include "rs_debug.h"
+#include "rs_dimaligned.h"
+#include "rs_dimension.h"
+#include "rs_dimlinear.h"
 #include "rs_ellipse.h"
 #include "rs_graphic.h"
 #include "rs_insert.h"
 #include "rs_layer.h"
 #include "rs_line.h"
 #include "rs_modification.h"
+#include "rs_mtext.h"
 #include "rs_point.h"
 #include "rs_spline.h"
 #include "rs_units.h"
@@ -71,6 +81,36 @@ namespace LC_CopyUtils {
     RS_PasteData::RS_PasteData(const RS_Vector& insertionPoint, const double factor, const double angle) : insertionPoint{insertionPoint},
         factor{factor}, angle{angle} {
     }
+}
+
+bool isCachedGlyphInsert(const RS_Entity& entity) {
+    if (typeid(entity) != typeid(RS_Insert)) return false;
+    for (const RS_Entity* parent = entity.getParent(); parent; parent = parent->getParent()) {
+        if (dynamic_cast<const RS_MText*>(parent)) return true;
+    }
+    return false;
+}
+
+bool isRetainedCopyDimension(const RS_Entity& entity) {
+    return typeid(entity) == typeid(RS_DimAligned) || typeid(entity) == typeid(RS_DimLinear);
+}
+
+bool retainedResourcesAdmit(const LC_RetainedDimensionResources::Snapshot& snapshot) {
+    return snapshot || snapshot.refusal == LC_RetainedDimensionResources::Refusal::Unresolved;
+}
+
+std::unique_ptr<RS_Entity> cloneRetainedDimensionForCopy(
+        const RS_Dimension& source, const LC_OffsetCurveTransform::Steps& steps) {
+    if (source.count() != 0) return source.cloneRetainedTransformedForCopy(steps);
+    // An aligned/linear dimension that has never been updated has no retained
+    // cache yet. Build that display on a disposable clone, then stage it.
+    std::unique_ptr<RS_Entity> generated(source.clone());
+    auto* dimension = dynamic_cast<RS_Dimension*>(generated.get());
+    if (!dimension) return {};
+    dimension->setParent(source.getParent());
+    dimension->setLayer(source.getLayer(false));
+    dimension->update();
+    return dimension->cloneRetainedTransformedForCopy(steps);
 }
 
 namespace {
@@ -125,6 +165,7 @@ bool canCopyInsertBlocks(const RS_Insert& insert, std::unordered_set<RS_Graphic*
             if (sharedRemaining && *sharedRemaining < 2) return false;
             if (sharedRemaining) *sharedRemaining -= 2;
             if (const auto* nested = dynamic_cast<const RS_Insert*>(entity)) {
+                if (isCachedGlyphInsert(*nested)) continue;
                 // A definition-owned disabled cache survives updateInserts();
                 // stage it for destination-owned remapping before publishing.
                 if (!item.inCache && !nested->isUpdateEnabled() && nested->count() != 0) {
@@ -270,6 +311,7 @@ bool discoverCachedInsertDependencies(const RS_Insert& source,
         if (!node.entity || node.depth > maxDepth || seen.size() >= limit ||
             !seen.insert(node.entity).second) return false;
         if (const auto* nested = dynamic_cast<const RS_Insert*>(node.entity)) {
+            if (isCachedGlyphInsert(*nested)) continue;
             if (typeid(*nested) != typeid(RS_Insert) || !nested->isOwner() ||
                 !canCopyInsertBlocks(*nested, &graphics, orderedGraphics, &graphRemaining, definitionCaches, false)) return false;
             plan.dependencies.push_back(nested);
@@ -318,6 +360,12 @@ bool inspectDisabledCache(const RS_Entity& root,
         case RS2::EntityEllipse:
             if (typeid(*entity) != typeid(RS_Ellipse)) return false;
             break;
+        case RS2::EntityDimAligned:
+            if (!isRetainedCopyDimension(*entity) || typeid(*entity) != typeid(RS_DimAligned)) return false;
+            break;
+        case RS2::EntityDimLinear:
+            if (!isRetainedCopyDimension(*entity) || typeid(*entity) != typeid(RS_DimLinear)) return false;
+            break;
         case RS2::EntitySpline: {
             // A spline's displayed lines can be stale independently of its
             // source net. Admit only exact, owning ordinary splines whose
@@ -342,6 +390,10 @@ bool inspectDisabledCache(const RS_Entity& root,
             const auto pen = entity->getPen(false);
             if (pen.getLineTypeFoldId() != 0) remember(pen.getLineTypeName());
         }
+        // Retained aligned/linear caches own MText, arrows and glyph INSERTs.
+        // Those children are staged with the dimension, not inspected as
+        // independent cache nodes.
+        if (isRetainedCopyDimension(*entity)) continue;
         if (const auto* container = dynamic_cast<const RS_EntityContainer*>(entity)) {
             if (!container->isOwner() || pending.size() > remaining ||
                 container->size() > remaining - pending.size()) return false;
@@ -357,6 +409,9 @@ bool inspectDisabledCache(const RS_Entity& root,
 std::unique_ptr<RS_Entity> stageCachedNode(const RS_Entity& source,
         const LC_OffsetCurveTransform::Steps& steps, unsigned depth) {
     if (depth > RS_InsertExpansionBudget::DefaultMaxNestingDepth) return {};
+    if (isRetainedCopyDimension(source)) {
+        return cloneRetainedDimensionForCopy(static_cast<const RS_Dimension&>(source), steps);
+    }
     if (typeid(source) == typeid(RS_Spline)) {
         const auto& original = static_cast<const RS_Spline&>(source);
         // Existing spline transforms correctly transport its source net and
@@ -556,6 +611,7 @@ bool canPublishInsertTo(const RS_Insert& selected, RS_Graphic& destination,
             entities.pop_back();
             if (!charge() || !seen.insert(entity).second) return false;
             if (entity->rtti() == RS2::EntityInsert) {
+                if (isCachedGlyphInsert(*entity)) continue;
                 // updateInserts() clears deleted INSERTs without expanding them.
                 if (mode != Walk::Refresh || !entity->isDeleted())
                     if (!callback(*static_cast<const RS_Insert*>(entity))) return false;
@@ -804,7 +860,7 @@ bool remapDisabledCache(DisabledCachePlan& plan, RS_Graphic& destination) {
     while (!pending.empty()) {
         auto* entity = pending.back();
         pending.pop_back();
-        if (auto* insert = dynamic_cast<RS_Insert*>(entity))
+        if (auto* insert = dynamic_cast<RS_Insert*>(entity); insert && !isCachedGlyphInsert(*insert))
             insert->rebindExplicitBlockSource(*destination.getBlockList());
         if (!remapDisabledLayer(*entity, *plan.layerOwners, destination)) return false;
         if (auto* container = dynamic_cast<RS_EntityContainer*>(entity))
@@ -943,6 +999,41 @@ QList<RS_Entity*> LC_CopyUtils::copy(const RS_Vector& ref, QList<RS_Entity*>& en
  * @param ref Reference point. The entities will be moved by -ref.
  * @param clipboardGraphic
  */
+bool publishRetainedDimension(const RS_Dimension& source, RS_Graphic& sourceGraphic, RS_Graphic& destination);
+bool preflightRetainedDimensions(const RS_Entity& root, RS_Graphic* destination);
+bool publishCachedDimensions(const RS_Entity& root, RS_Graphic& destination);
+bool restageDefinitionDimensions(RS_EntityContainer& root);
+bool publishDefinitionDimensions(const RS_EntityContainer& root, RS_Graphic& sourceGraphic,
+                                 RS_Graphic& destination);
+bool preflightDefinitionDimensions(const RS_EntityContainer& root, RS_Graphic* destination);
+bool preflightInsertRetainedDimensions(const RS_Insert& insert, bool disabledCache,
+                                       const DefinitionCachePlans& definitionCaches,
+                                       RS_Graphic* destination);
+bool publishInsertRetainedDimensions(const RS_Insert& insert, bool disabledCache,
+                                     const DefinitionCachePlans& definitionCaches,
+                                     RS_Graphic& destination);
+
+template <typename Callback>
+bool visitRetainedDimensions(const RS_Entity& root, Callback callback) {
+    std::vector<const RS_Entity*> pending{&root};
+    std::unordered_set<const RS_Entity*> seen;
+    constexpr std::size_t limit = std::size_t{1} << 20;
+    while (!pending.empty()) {
+        const auto* entity = pending.back();
+        pending.pop_back();
+        if (!entity || !seen.insert(entity).second || seen.size() > limit) return false;
+        if (isRetainedCopyDimension(*entity) && !callback(static_cast<const RS_Dimension&>(*entity)))
+            return false;
+        if (isCachedGlyphInsert(*entity)) continue;
+        if (const auto* container = dynamic_cast<const RS_EntityContainer*>(entity)) {
+            if (!container->isOwner() || container->size() > limit - seen.size() ||
+                pending.size() > limit - seen.size() - container->size()) return false;
+            for (const auto* child : *container) pending.push_back(child);
+        }
+    }
+    return true;
+}
+
 bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* clipboardGraphic,
                                 bool& tablesContaminated, std::vector<RS_Graphic*>& acceptedGraphics,
                                 std::unordered_set<RS_Graphic*>& acceptedGraphicSet,
@@ -982,6 +1073,8 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
         if (hasDisabledCache && !layerOwners) layerOwners = collectLayerOwners(graphics);
         if (hasDisabledCache && !prepareDisabledCache(*insert,
                 {LC_OffsetCurveTransform::Step::move(-ref)}, layerOwners, disabledCache)) return false;
+        if (!preflightInsertRetainedDimensions(*insert, hasDisabledCache, definitionCaches, clipboardGraphic))
+            return false;
         if (hasDisabledCache) refreshed = insert->cloneWithoutCache();
         else refreshed.reset(static_cast<RS_Insert*>(insert->clone()));
         if (!refreshed || !refreshed->tryRefresh()) return false;
@@ -993,7 +1086,19 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
     // is applied twice (issues #1616 and #2957).
     std::unique_ptr<RS_Entity> staged;
     const RS_Entity& source = refreshed ? static_cast<const RS_Entity&>(*refreshed) : *e;
-    if (LC_OffsetCurveTransform::needsStaging(source)) {
+    if (isRetainedCopyDimension(source)) {
+        RS_Graphic* sourceGraphic = e->getGraphic();
+        if (!sourceGraphic) return false;
+        const auto& dimension = static_cast<const RS_Dimension&>(source);
+        if (!retainedResourcesAdmit(LC_RetainedDimensionResources::stage(dimension, *sourceGraphic, clipboardGraphic)))
+            return false;
+        staged = cloneRetainedDimensionForCopy(dimension, {LC_OffsetCurveTransform::Step::move(-ref)});
+        if (!staged) {
+            RS_DEBUG->print(RS_Debug::D_WARNING, "LC_CopyUtils::copy: retained dimension transform refused count=%d",
+                            dimension.count());
+            return false;
+        }
+    } else if (LC_OffsetCurveTransform::needsStaging(source)) {
         auto prepared = LC_OffsetCurveTransform::prepare(source, {LC_OffsetCurveTransform::Step::move(-ref)});
         if (!prepared) {
             RS_DEBUG->print(RS_Debug::D_WARNING, "LC_CopyUtils::copy: native/INSERT transform refused");
@@ -1043,7 +1148,9 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
                         if (cacheReady) copiedInsert->calculateBorders();
                     }
                 }
-                ready = cacheReady && static_cast<RS_Insert*>(clone)->tryRefresh();
+                ready = cacheReady && static_cast<RS_Insert*>(clone)->tryRefresh() &&
+                    publishInsertRetainedDimensions(*insert, hasDisabledCache, definitionCaches,
+                                                    *clipboardGraphic);
                 if (ready) {
                     // Keep border callbacks disabled until ownership transfers.
                     clipboardGraphic->setAutoUpdateBorders(false);
@@ -1089,6 +1196,12 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
             acceptedCacheNames.insert(acceptedCacheNames.end(), names.begin(), names.end());
         }
         return true;
+    }
+
+    if (isRetainedCopyDimension(*e) && e->getGraphic() &&
+        !publishRetainedDimension(static_cast<const RS_Dimension&>(*e), *e->getGraphic(), *clipboardGraphic)) {
+        tablesContaminated = true;
+        return false;
     }
 
     clipboardGraphic->addEntity(clone);
@@ -1162,6 +1275,7 @@ bool visitOwnedDefinitionInserts(Container& root, LC_CopyUtils::CopyBlockBudget&
         if (seen.size() > limit || budget.remaining == 0) return false;
         --budget.remaining;
         if (entity->rtti() == RS2::EntityInsert) {
+            if (isCachedGlyphInsert(*entity)) continue;
             if (!callback(static_cast<std::conditional_t<std::is_const_v<Container>, const RS_Insert*, RS_Insert*>>(entity))) return false;
         } else if (auto* container = dynamic_cast<std::conditional_t<std::is_const_v<Container>, const RS_EntityContainer*, RS_EntityContainer*>>(entity)) {
             if (container->isOwner()) {
@@ -1189,6 +1303,17 @@ bool copyBlockWithBudget(const RS_Block* block, RS_Graphic* graphic, const unsig
     auto* blockClone = static_cast<RS_Block*>(block->clone());
     blockClone->reparent(graphic); // not the source's: that graphic may close first
     blockClone->clearDwgProvenance(provenance);
+    if (!restageDefinitionDimensions(*blockClone)) {
+        delete blockClone;
+        return false;
+    }
+    if (source) {
+        if (!preflightDefinitionDimensions(*block, graphic) ||
+            !publishDefinitionDimensions(*block, *source, *graphic)) {
+            delete blockClone;
+            return false;
+        }
+    }
     graphic->addBlock(blockClone);
     for (RS_Entity* e : *blockClone) {
         LC_CopyUtils::doCopyEntityLayer(e, graphic, source);
@@ -1225,6 +1350,12 @@ bool copyBlockWithBudget(const RS_Block* block, RS_Graphic* graphic, const unsig
         if (installed) nested->calculateBorders();
         return installed;
     }) || next != originals.size()) return false;
+    if (source) {
+        for (const auto* original : originals) {
+            if (!original->isUpdateEnabled() && original->count() != 0 &&
+                !publishCachedDimensions(*original, *graphic)) return false;
+        }
+    }
     // The inserts in the copy came with their expansions, built from the
     // source's blocks and on its layers, and nothing rebuilds those of a
     // block definition later: do it now that the blocks they insert are here.
@@ -1232,6 +1363,163 @@ bool copyBlockWithBudget(const RS_Block* block, RS_Graphic* graphic, const unsig
     return true;
 }
 } // namespace
+
+bool publishRetainedDimension(const RS_Dimension& source, RS_Graphic& sourceGraphic, RS_Graphic& destination) {
+    auto snapshot = LC_RetainedDimensionResources::stage(source, sourceGraphic, &destination);
+    if (!snapshot) return retainedResourcesAdmit(snapshot);
+    RS_Graphic& snap = *snapshot.graphic;
+    if (const auto* styles = snap.getDimStyleList()) {
+        for (auto* style : *styles->getStylesList()) {
+            if (style && !destination.getDimStyleList()->findByName(style->getName()))
+                destination.addDimStyle(style->getCopy());
+        }
+    }
+    if (const auto* texts = snap.getTextStyleList()) {
+        for (unsigned i = 0; i < texts->count(); ++i) {
+            auto* style = texts->at(i);
+            if (style && !destination.getTextStyleList()->find(style->getName()))
+                destination.getTextStyleList()->addStyle(new LC_TextStyle(*style));
+        }
+    }
+    for (unsigned i = 0; i < snap.countLineTypes(); ++i) {
+        const auto* line = snap.lineTypeAt(i);
+        if (!line || destination.findLineType(line->name)) continue;
+        auto* copy = new LC_LineType(line->name);
+        copy->description = line->description;
+        copy->pattern = line->pattern;
+        copy->origin = line->origin;
+        copy->hasImportedRecord = line->hasImportedRecord;
+        destination.addLineType(copy);
+    }
+    for (unsigned i = 0; i < snap.countBlocks(); ++i) {
+        auto* block = snap.blockAt(i);
+        if (!block || destination.findBlock(block->getName())) continue;
+        LC_CopyUtils::doCopyBlock(block, &destination, 0);
+        if (!destination.findBlock(block->getName())) return false;
+    }
+    return true;
+}
+
+bool preflightRetainedDimensions(const RS_Entity& root, RS_Graphic* destination) {
+    return visitRetainedDimensions(root, [&](const RS_Dimension& dimension) {
+        RS_Graphic* sourceGraphic = dimension.getGraphic();
+        if (!sourceGraphic) return false;
+        return retainedResourcesAdmit(LC_RetainedDimensionResources::stage(dimension, *sourceGraphic, destination));
+    });
+}
+
+bool publishCachedDimensions(const RS_Entity& root, RS_Graphic& destination) {
+    return visitRetainedDimensions(root, [&](const RS_Dimension& dimension) {
+        RS_Graphic* sourceGraphic = dimension.getGraphic();
+        return sourceGraphic && publishRetainedDimension(dimension, *sourceGraphic, destination);
+    });
+}
+
+bool restageDefinitionDimensions(RS_EntityContainer& root) {
+    struct Item { RS_EntityContainer* parent; RS_Dimension* dimension; };
+    std::vector<Item> found;
+    std::vector<RS_EntityContainer*> pending{&root};
+    std::unordered_set<const RS_Entity*> seen;
+    while (!pending.empty()) {
+        auto* container = pending.back();
+        pending.pop_back();
+        if (!container || !seen.insert(container).second) return false;
+        for (auto* child : *container) {
+            if (!child) return false;
+            if (child->rtti() == RS2::EntityInsert) continue;
+            if (isRetainedCopyDimension(*child))
+                found.push_back({container, static_cast<RS_Dimension*>(child)});
+            else if (auto* nested = dynamic_cast<RS_EntityContainer*>(child); nested && nested->isOwner())
+                pending.push_back(nested);
+        }
+    }
+    for (const auto& item : found) {
+        auto staged = cloneRetainedDimensionForCopy(*item.dimension, {});
+        if (!staged) return false;
+        int index = -1;
+        for (int i = 0; i < item.parent->count(); ++i) {
+            if (item.parent->entityAt(i) == item.dimension) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) return false;
+        auto* layer = item.dimension->getLayer(false);
+        item.parent->removeEntity(item.dimension);
+        staged->setParent(item.parent);
+        staged->setLayer(layer);
+        item.parent->insertEntity(index, staged.release());
+    }
+    return true;
+}
+
+bool publishDefinitionDimensions(const RS_EntityContainer& root, RS_Graphic& sourceGraphic,
+                                 RS_Graphic& destination) {
+    std::vector<const RS_EntityContainer*> pending{&root};
+    std::unordered_set<const RS_Entity*> seen;
+    while (!pending.empty()) {
+        const auto* container = pending.back();
+        pending.pop_back();
+        if (!container || !seen.insert(container).second) return false;
+        for (const auto* child : *container) {
+            if (!child) return false;
+            if (child->rtti() == RS2::EntityInsert) continue;
+            if (isRetainedCopyDimension(*child)) {
+                if (!publishRetainedDimension(static_cast<const RS_Dimension&>(*child), sourceGraphic, destination))
+                    return false;
+            } else if (const auto* nested = dynamic_cast<const RS_EntityContainer*>(child);
+                       nested && nested->isOwner()) {
+                pending.push_back(nested);
+            }
+        }
+    }
+    return true;
+}
+
+bool preflightDefinitionDimensions(const RS_EntityContainer& root, RS_Graphic* destination) {
+    std::vector<const RS_EntityContainer*> pending{&root};
+    std::unordered_set<const RS_Entity*> seen;
+    while (!pending.empty()) {
+        const auto* container = pending.back();
+        pending.pop_back();
+        if (!container || !seen.insert(container).second) return false;
+        for (const auto* child : *container) {
+            if (!child) return false;
+            if (child->rtti() == RS2::EntityInsert) continue;
+            if (isRetainedCopyDimension(*child)) {
+                RS_Graphic* sourceGraphic = child->getGraphic();
+                if (!sourceGraphic ||
+                    !retainedResourcesAdmit(LC_RetainedDimensionResources::stage(
+                        static_cast<const RS_Dimension&>(*child), *sourceGraphic, destination)))
+                    return false;
+            } else if (const auto* nested = dynamic_cast<const RS_EntityContainer*>(child);
+                       nested && nested->isOwner()) {
+                pending.push_back(nested);
+            }
+        }
+    }
+    return true;
+}
+
+bool preflightInsertRetainedDimensions(const RS_Insert& insert, bool disabledCache,
+                                       const DefinitionCachePlans& definitionCaches,
+                                       RS_Graphic* destination) {
+    if (disabledCache && !preflightRetainedDimensions(insert, destination)) return false;
+    for (const auto* root : definitionCaches.order) {
+        if (!root || !preflightRetainedDimensions(*root, destination)) return false;
+    }
+    return true;
+}
+
+bool publishInsertRetainedDimensions(const RS_Insert& insert, bool disabledCache,
+                                     const DefinitionCachePlans& definitionCaches,
+                                     RS_Graphic& destination) {
+    if (disabledCache && !publishCachedDimensions(insert, destination)) return false;
+    for (const auto* root : definitionCaches.order) {
+        if (!root || !publishCachedDimensions(*root, destination)) return false;
+    }
+    return true;
+}
 
 void LC_CopyUtils::doCopyBlock(const RS_Block* block, RS_Graphic* graphic, const unsigned provenance) {
     // Legacy library/plugin transfer API retains its existing semantics. The
@@ -1312,12 +1600,24 @@ void LC_CopyUtils::paste(const RS_PasteData& data, RS_Graphic* graphic, LC_Docum
             if (!prepareDefinitionCaches(definitionCacheRoots, graphics, nullptr, graphRemaining, definitionCaches, layerOwners)) continue;
             if (hasDisabledCache && !layerOwners) layerOwners = collectLayerOwners(graphics);
             if (hasDisabledCache && !prepareDisabledCache(insert, steps, layerOwners, disabledCache)) continue;
+            if (!preflightInsertRetainedDimensions(insert, hasDisabledCache, definitionCaches, graphic))
+                continue;
             if (hasDisabledCache) disabledShell = insert.cloneWithoutCache();
         }
         // **Symmetric**: scale/rot **around center** → move
         std::unique_ptr<RS_Entity> clone;
         const RS_Entity& source = disabledShell ? static_cast<const RS_Entity&>(*disabledShell) : *e;
-        if (LC_OffsetCurveTransform::needsStaging(source)) {
+        if (isRetainedCopyDimension(source)) {
+            RS_Graphic* sourceGraphic = src;
+            if (!sourceGraphic || !retainedResourcesAdmit(LC_RetainedDimensionResources::stage(
+                    static_cast<const RS_Dimension&>(source), *sourceGraphic, graphic)))
+                continue;
+            clone = cloneRetainedDimensionForCopy(static_cast<const RS_Dimension&>(source), steps);
+            if (!clone) {
+                RS_DEBUG->print(RS_Debug::D_WARNING, "LC_CopyUtils::paste: retained dimension transform refused");
+                continue;
+            }
+        } else if (LC_OffsetCurveTransform::needsStaging(source)) {
             auto prepared = LC_OffsetCurveTransform::prepare(source, steps);
             if (!prepared) {
                 RS_DEBUG->print(RS_Debug::D_WARNING, "LC_CopyUtils::paste: native/INSERT transform refused");
@@ -1373,7 +1673,12 @@ void LC_CopyUtils::paste(const RS_PasteData& data, RS_Graphic* graphic, LC_Docum
                     if (const auto* definition = src->findLineType(name))
                         graphic->adoptLineType(*definition);
             }
+            if (!publishInsertRetainedDimensions(static_cast<const RS_Insert&>(*e), hasDisabledCache,
+                                                 definitionCaches, *graphic)) break;
         }
+        if (isRetainedCopyDimension(*e) &&
+            !publishRetainedDimension(static_cast<const RS_Dimension&>(*e), *src, *graphic))
+            break;
         doCopyEntityLayer(clone.get(), graphic, src);
         // A pasted entity never replaces what it was copied from, so it never
         // keeps that entity's identity, even when the caller's undo section

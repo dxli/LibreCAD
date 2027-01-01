@@ -131,8 +131,16 @@ std::unique_ptr<RS_DimAligned> RS_DimAligned::cloneRetainedTransformed(
     return std::unique_ptr<RS_DimAligned>(static_cast<RS_DimAligned*>(result.release()));
 }
 
+std::unique_ptr<RS_DimAligned> RS_DimAligned::cloneRetainedTransformedForCopy(
+        const LC_OffsetCurveTransform::Steps& steps) const {
+    RetainedDimensionBudget budget;
+    auto result = cloneRetainedTransformedCommon(*this, steps, budget, true);
+    return std::unique_ptr<RS_DimAligned>(static_cast<RS_DimAligned*>(result.release()));
+}
+
 std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTranslatedCommon(
-        const RS_Dimension& source, const RS_Vector& offset, RetainedDimensionBudget& budget) {
+        const RS_Dimension& source, const RS_Vector& offset, RetainedDimensionBudget& budget,
+        bool admitCopy) {
 #if defined(__FAST_MATH__) || defined(_M_FP_FAST) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0) || \
     !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0
@@ -160,11 +168,11 @@ std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTranslatedCommon(
             if (ancestors.size()>=256 || !ancestors.insert(ancestor).second ||
                 ancestor->getFlag(RS2::FlagDeleted)) return {};
         }
-        const auto admit = [](const RS_Entity& e) {
-            return !e.getFlag(RS2::FlagDeleted) && !e.getLayer(false) && e.getDrwExtData().empty() &&
+        const auto admit = [admitCopy](const RS_Entity& e) {
+            return !e.getFlag(RS2::FlagDeleted) && (admitCopy || !e.getLayer(false)) && e.getDrwExtData().empty() &&
                 e.reactorHandles().empty() && !e.materialHandle() && !e.plotStyleHandle() && !e.shadowHandle() &&
                 !e.fullVisualStyleHandle() && !e.faceVisualStyleHandle() && !e.edgeVisualStyleHandle() &&
-                !e.xDictHandle() && !e.sourceHandle() && !e.ownerLineage() && e.userDefVarCount() == 0;
+                !e.xDictHandle() && (admitCopy || !e.sourceHandle()) && !e.ownerLineage() && e.userDefVarCount() == 0;
         };
         if (!admit(source) || !std::isfinite(source.m_dimGenericData.angle) ||
             !std::isfinite(source.m_dimGenericData.horizontalAxisDirection) ||
@@ -454,7 +462,7 @@ std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTranslatedCommon(
 
 std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTransformedCommon(
         const RS_Dimension& source, const LC_OffsetCurveTransform::Steps& steps,
-        RetainedDimensionBudget& budget) {
+        RetainedDimensionBudget& budget, bool admitCopy) {
 #if defined(__FAST_MATH__) || defined(_M_FP_FAST) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0) || \
     !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0
@@ -503,7 +511,7 @@ std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTransformedCommon(
             return {};
         }
     }
-    if (onlyMoves) return cloneRetainedTranslatedCommon(source, moveOffset, budget);
+    if (onlyMoves) return cloneRetainedTranslatedCommon(source, moveOffset, budget, admitCopy);
     try {
         auto remaining = budget;
         if (remaining.dimensions == 0) return {};
@@ -516,11 +524,11 @@ std::unique_ptr<RS_Dimension> RS_DimAligned::cloneRetainedTransformedCommon(
             if (ancestors.size()>=256 || !ancestors.insert(ancestor).second ||
                 ancestor->getFlag(RS2::FlagDeleted)) return {};
         }
-        const auto admit = [](const RS_Entity& e) {
-            return !e.getFlag(RS2::FlagDeleted) && !e.getLayer(false) && e.getDrwExtData().empty() &&
+        const auto admit = [admitCopy](const RS_Entity& e) {
+            return !e.getFlag(RS2::FlagDeleted) && (admitCopy || !e.getLayer(false)) && e.getDrwExtData().empty() &&
                 e.reactorHandles().empty() && !e.materialHandle() && !e.plotStyleHandle() && !e.shadowHandle() &&
                 !e.fullVisualStyleHandle() && !e.faceVisualStyleHandle() && !e.edgeVisualStyleHandle() &&
-                !e.xDictHandle() && !e.sourceHandle() && !e.ownerLineage() && e.userDefVarCount() == 0;
+                !e.xDictHandle() && (admitCopy || !e.sourceHandle()) && !e.ownerLineage() && e.userDefVarCount() == 0;
         };
         if (!admit(source) || !std::isfinite(source.m_dimGenericData.angle) ||
             !std::isfinite(source.m_dimGenericData.horizontalAxisDirection) ||

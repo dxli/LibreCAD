@@ -296,6 +296,8 @@ public:
      * subtypes refuse without changing the source. */
     [[nodiscard]] std::unique_ptr<RS_Dimension> cloneRetainedTransformed(
         const LC_OffsetCurveTransform::Steps& steps) const;
+    [[nodiscard]] std::unique_ptr<RS_Dimension> cloneRetainedTransformedForCopy(
+        const LC_OffsetCurveTransform::Steps& steps) const;
 
     RS_Entity& shear([[maybe_unused]] double k) override {
         return *this;

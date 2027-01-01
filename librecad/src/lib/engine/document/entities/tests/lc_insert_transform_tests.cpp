@@ -321,7 +321,7 @@ TEST_CASE("Disabled INSERT copy refuses an unresolvable cached layer before tran
     CHECK(RS_Clipboard::instance()->getGraphic()->findBlock("UnreachableCache") == nullptr);
 }
 
-TEST_CASE("Disabled INSERT copy refuses cached dimensions without changing siblings",
+TEST_CASE("Disabled INSERT copy retains cached aligned dimensions without changing siblings",
           "[copy][insert][block-source][disabled-cache]") {
     REQUIRE(lc::test::application() != nullptr);
     RS_Graphic drawing;
@@ -347,15 +347,20 @@ TEST_CASE("Disabled INSERT copy refuses cached dimensions without changing sibli
     drawing.select(QList<RS_Entity*>{source, sibling}, true);
     QList<RS_Entity*> selected{source, sibling};
     const auto copied = LC_CopyUtils::copy({1, 0}, selected, &drawing);
-    REQUIRE(copied.size() == 1);
-    CHECK(copied.front() == sibling);
+    REQUIRE(copied.size() == 2);
+    CHECK(copied.front() == source);
+    CHECK(copied.back() == sibling);
     CHECK(source->entityAt(0) == dimension);
     REQUIRE(dimension->getDimStyleOverride());
     CHECK(dimension->getDimStyleOverride()->dimensionLine()->lineTypeName() == "StaleDimensionDash");
-    CHECK(RS_Clipboard::instance()->getGraphic()->findBlock("DimensionCache") == nullptr);
+    auto* clipboard = RS_Clipboard::instance()->getGraphic();
+    REQUIRE(clipboard);
+    CHECK(clipboard->findBlock("DimensionCache") != nullptr);
+    REQUIRE(clipboard->count() == 2);
+    CHECK(clipboard->entityAt(0)->rtti() == RS2::EntityInsert);
 }
 
-TEST_CASE("Disabled INSERT retains stale rendered dimension when copy refuses it",
+TEST_CASE("Disabled INSERT copy retains a stale rendered aligned dimension",
           "[copy][insert][block-source][disabled-cache][dimension][characterization]") {
     REQUIRE(lc::test::ensureSettings());
     lc::test::SourceFonts sourceFonts;
@@ -436,8 +441,9 @@ TEST_CASE("Disabled INSERT retains stale rendered dimension when copy refuses it
     drawing.select(QList<RS_Entity*>{insert, sibling}, true);
     QList<RS_Entity*> selection{insert, sibling};
     const auto copied = LC_CopyUtils::copy({1, 0}, selection, &drawing);
-    REQUIRE(copied.size() == 1);
-    CHECK(copied.front() == sibling);
+    REQUIRE(copied.size() == 2);
+    CHECK(copied.front() == insert);
+    CHECK(copied.back() == sibling);
     CHECK_FALSE(insert->isUpdateEnabled());
     REQUIRE(insert->count() == 1);
     CHECK(insert->entityAt(0) == dimension);
@@ -456,12 +462,24 @@ TEST_CASE("Disabled INSERT retains stale rendered dimension when copy refuses it
     CHECK(drawing.countBlocks() == oldBlockCount); CHECK(drawing.countLayers() == oldLayerCount);
     auto* clipboard = RS_Clipboard::instance()->getGraphic();
     REQUIRE(clipboard);
-    CHECK(clipboard->findBlock("RenderedDimCache") == nullptr);
-    CHECK(clipboard->count() == 1);
-    CHECK(clipboard->entityAt(0)->rtti() == RS2::EntityLine);
+    CHECK(clipboard->findBlock("RenderedDimCache") != nullptr);
+    REQUIRE(clipboard->count() == 2);
+    auto* copiedInsert = dynamic_cast<RS_Insert*>(clipboard->entityAt(0));
+    REQUIRE(copiedInsert);
+    CHECK_FALSE(copiedInsert->isUpdateEnabled());
+    REQUIRE(copiedInsert->count() == 1);
+    auto* copiedDim = dynamic_cast<RS_DimAligned*>(copiedInsert->entityAt(0));
+    REQUIRE(copiedDim);
+    CHECK(copiedDim->getExtensionPoint2() == RS_Vector(19, 0));
+    RS_MText* copiedText = nullptr;
+    for (auto* child : *copiedDim) {
+        if (auto* candidate = dynamic_cast<RS_MText*>(child)) copiedText = candidate;
+    }
+    REQUIRE(copiedText);
+    CHECK(copiedText->getText() == rendered);
 }
 
-TEST_CASE("Disabled INSERT refuses every built-in cached dimension subtype",
+TEST_CASE("Disabled INSERT copies aligned and linear caches and refuses other subtypes",
           "[copy][insert][block-source][disabled-cache][dimension][characterization]") {
     REQUIRE(lc::test::application());
     const std::vector<RS2::EntityType> expected{RS2::EntityDimAligned, RS2::EntityDimLinear,
@@ -499,13 +517,18 @@ TEST_CASE("Disabled INSERT refuses every built-in cached dimension subtype",
         drawing.select(QList<RS_Entity*>{source, sibling}, true);
         QList<RS_Entity*> selected{source, sibling};
         const auto copied = LC_CopyUtils::copy({0,0}, selected, &drawing);
-        REQUIRE(copied.size() == 1); CHECK(copied.front() == sibling);
         REQUIRE(source->count() == 1); CHECK(source->entityAt(0) == dimension);
         REQUIRE(dimension->count() == 1); CHECK(dimension->entityAt(0) == cachedLine);
         CHECK(cachedLine->getStartpoint() == RS_Vector(1,2));
         CHECK(cachedLine->getEndpoint() == RS_Vector(3,4));
         CHECK(dimension->getGenericData().text == "cached");
-        CHECK(RS_Clipboard::instance()->getGraphic()->findBlock("SubtypeCache") == nullptr);
+        if (kind <= 1) {
+            REQUIRE(copied.size() == 2); CHECK(copied.front() == source);
+            CHECK(RS_Clipboard::instance()->getGraphic()->findBlock("SubtypeCache") != nullptr);
+        } else {
+            REQUIRE(copied.size() == 1); CHECK(copied.front() == sibling);
+            CHECK(RS_Clipboard::instance()->getGraphic()->findBlock("SubtypeCache") == nullptr);
+        }
     }
 }
 

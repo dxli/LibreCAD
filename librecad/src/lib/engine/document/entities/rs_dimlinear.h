@@ -91,6 +91,8 @@ public:
         const LC_OffsetCurveTransform::Steps& steps) const;
     [[nodiscard]] std::unique_ptr<RS_DimLinear> cloneRetainedTransformed(
         const LC_OffsetCurveTransform::Steps& steps, RetainedDimensionBudget& budget) const;
+    [[nodiscard]] std::unique_ptr<RS_DimLinear> cloneRetainedTransformedForCopy(
+        const LC_OffsetCurveTransform::Steps& steps) const;
 
     /** @return RS2::EntityDimLinear */
     RS2::EntityType rtti() const override {

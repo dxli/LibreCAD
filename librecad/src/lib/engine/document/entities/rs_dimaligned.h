@@ -112,6 +112,10 @@ public:
         const LC_OffsetCurveTransform::Steps& steps) const;
     [[nodiscard]] std::unique_ptr<RS_DimAligned> cloneRetainedTransformed(
         const LC_OffsetCurveTransform::Steps& steps, RetainedDimensionBudget& budget) const;
+    /** Copy/paste staging admits explicit layers and drawing identity. D.4
+     * retained staging still refuses those states. */
+    [[nodiscard]] std::unique_ptr<RS_DimAligned> cloneRetainedTransformedForCopy(
+        const LC_OffsetCurveTransform::Steps& steps) const;
 
     /**	@return RS2::EntityDimAligned */
     RS2::EntityType rtti() const override {
@@ -149,10 +153,11 @@ public:
 private:
     friend class RS_DimLinear;
     [[nodiscard]] static std::unique_ptr<RS_Dimension> cloneRetainedTranslatedCommon(
-        const RS_Dimension& source, const RS_Vector& offset, RetainedDimensionBudget& budget);
+        const RS_Dimension& source, const RS_Vector& offset, RetainedDimensionBudget& budget,
+        bool admitCopy = false);
     [[nodiscard]] static std::unique_ptr<RS_Dimension> cloneRetainedTransformedCommon(
         const RS_Dimension& source, const LC_OffsetCurveTransform::Steps& steps,
-        RetainedDimensionBudget& budget);
+        RetainedDimensionBudget& budget, bool admitCopy = false);
     RS_DimAligned(const RS_DimAligned& other, bool copyChildren);
 protected:
     double doGetDistanceToPoint(const RS_Vector& coord, RS_Entity** entity, RS2::ResolveLevel level, double solidDist) const override;

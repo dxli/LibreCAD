@@ -3003,6 +3003,7 @@ if (BUILD_TESTS)
         librecad/src/lib/modification/tests/lc_copy_insert_transform_tests.cpp
         librecad/src/lib/modification/tests/lc_copy_insert_staging_tests.cpp
         librecad/src/lib/modification/tests/lc_copy_insert_preflight_tests.cpp
+        librecad/src/lib/modification/tests/lc_retained_dimension_clipboard_tests.cpp
         librecad/src/actions/drawing/edit/tests/lc_action_paste_refusal_tests.cpp
         librecad/src/lib/modification/tests/lc_division_tests.cpp
         librecad/src/lib/modification/tests/lc_offsetcachetrim_tests.cpp
@@ -3919,6 +3920,7 @@ if (BUILD_TESTS)
         librecad/src/lib/modification/tests/lc_copy_insert_transform_tests.cpp
         librecad/src/lib/modification/tests/lc_copy_insert_staging_tests.cpp
         librecad/src/lib/modification/tests/lc_copy_insert_preflight_tests.cpp
+        librecad/src/lib/modification/tests/lc_retained_dimension_clipboard_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_insert_transform_tests.cpp
         $<TARGET_OBJECTS:librecad_entity_replace_test_cases>
         librecad/src/actions/drawing/edit/tests/lc_action_paste_refusal_tests.cpp

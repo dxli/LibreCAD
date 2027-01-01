@@ -1212,6 +1212,17 @@ std::unique_ptr<RS_Dimension> RS_Dimension::cloneRetainedTransformed(
     return {};
 }
 
+std::unique_ptr<RS_Dimension> RS_Dimension::cloneRetainedTransformedForCopy(
+        const LC_OffsetCurveTransform::Steps& steps) const {
+    if (typeid(*this) == typeid(RS_DimAligned)) {
+        return static_cast<const RS_DimAligned*>(this)->cloneRetainedTransformedForCopy(steps);
+    }
+    if (typeid(*this) == typeid(RS_DimLinear)) {
+        return static_cast<const RS_DimLinear*>(this)->cloneRetainedTransformedForCopy(steps);
+    }
+    return {};
+}
+
 void RS_Dimension::update() {
     clear();
     if (isDeleted()) {
