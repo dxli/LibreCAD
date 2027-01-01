@@ -621,7 +621,7 @@ supply U2–U4, F2 or F3 evidence.
 | [#3477](https://github.com/LibreCAD/LibreCAD/pull/3477) | Check closed cubic Area previews in the AppImage view |
 | [#3478](https://github.com/LibreCAD/LibreCAD/pull/3478) | Verify the Windows qmake GUI and offset worker on demand |
 | [#3487](https://github.com/LibreCAD/LibreCAD/pull/3487) | Compile Qt resources once for focused offset and UI tests |
-| [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) | Refresh Modify → Offset previews and prompts after option changes |
+| [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) | Refresh Modify → Offset previews and prompts after option changes. Merge [`a704b00be`](https://github.com/LibreCAD/LibreCAD/commit/a704b00bef79362e55424fba9ecf0870f41baeaa). Related to the #3502 preview complaint; does not close #3502. |
 | [#3489](https://github.com/LibreCAD/LibreCAD/pull/3489) | Validate selected polyline segments before offset preparation |
 | [#3490](https://github.com/LibreCAD/LibreCAD/pull/3490) | Check standalone arc rendering fields before encoding offset requests |
 | [#3491](https://github.com/LibreCAD/LibreCAD/pull/3491) | Compile shared offset and entity replacement test cases once |
@@ -630,8 +630,8 @@ supply U2–U4, F2 or F3 evidence.
 | [#3495](https://github.com/LibreCAD/LibreCAD/pull/3495) | Keep projected primitives out of Curve offset replacements |
 | [#3497](https://github.com/LibreCAD/LibreCAD/pull/3497) | Check the Windows GUI, offset worker and Qt architecture in one PowerShell process |
 | [#3503](https://github.com/LibreCAD/LibreCAD/pull/3503) | Keep safe miters on open straight polylines after corner trimming |
-| [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) | Preserve editable spline offsets through exact Mirror and scale operations |
-| [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) | Keep full ellipse offset previews visible during equivalent mouse moves |
+| [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) | Preserve editable spline offsets through exact Mirror and scale operations. Merge [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed). Refs open [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501). |
+| [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) | Keep full ellipse offset previews visible during equivalent mouse moves. Merge [`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203). Refs open [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502). |
 | [#3506](https://github.com/LibreCAD/LibreCAD/pull/3506) | Keep the offset worker stop reason when reaping fails |
 | [#3498](https://github.com/LibreCAD/LibreCAD/pull/3498) | Validate fixture manifest list entry types |
 | [#3507](https://github.com/LibreCAD/LibreCAD/pull/3507) | Reject a null fixture metadata array before checking its entries |
@@ -651,10 +651,31 @@ recorded on `cursor/offset-tiny-closed-polyline-4f9f` at
 uncredited. D remains 0/8 and H remains 0/5.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
-[#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) is only partly
-addressed: exact Mirror and uniform scale keep spline definitions, while
-a control-point edit still drops them. [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502)
-still needs a packaged confirmation of ellipse Offset clicks.
+
+[#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) remains open.
+The issue reports that after offsetting a spline, Mirror or a vertex
+edit converts the offset curve to a plain spline, and asks for no new
+entity. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged
+as [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed).
+That merge keeps spline and spline-points definitions through exact
+Mirror and uniform scale. A control-point edit can still drop the
+definition. Other typed families and grip edits still fall back to
+ordinary geometry. The request for no new entity is not done.
+
+[#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) remains open.
+The issue reports that Offset of an ellipse shows a preview only when
+the mouse stops, a click adds no offset, and preview updates lag mouse
+move. [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) merged as
+[`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203).
+That merge keeps a full-ellipse preview while equivalent same-side picks
+move. The #3505 text still leaves the missing click result unconfirmed.
+[#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) merged as
+[`a704b00be`](https://github.com/LibreCAD/LibreCAD/commit/a704b00bef79362e55424fba9ecf0870f41baeaa)
+and refreshes a stationary preview and prompt after distance, copy and
+mode changes. Those merges do not close #3502. Packaged confirmation of
+ellipse Offset clicks and mouse-move preview is still required. These
+issue records leave 26/63 milestones, 7/21 gates, D 0/8 and H 0/5
+unchanged.
 
 ## Earlier progress procedure (superseded)
 

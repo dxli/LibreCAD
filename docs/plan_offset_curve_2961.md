@@ -52,7 +52,11 @@ manifest validation only. The [merge record][receipt] still separates
 #3193's PR results from its squash. The [follow-up record][followups]
 lists the later product, packaging and test changes. Those merges do
 not close a remaining gate by themselves. No Offset implementation PR
-is open on LibreCAD/LibreCAD. Follow-up code lives on the pushed
+is open on LibreCAD/LibreCAD. Open issues
+[#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) and
+[#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) are recorded
+in [Open Offset issues](#open-offset-issues-after-the-post-3193-merges).
+Follow-up code lives on the pushed
 `cursor/offset-*-4f9f` branches listed below. Those branches stay
 uncredited until this plan's own closure evidence exists. A coordinator
 check of a pushed head is not that evidence. Final build qualification,
@@ -107,9 +111,9 @@ a result stays editable, becomes ordinary geometry or is refused.
 
 | Source kind | Geometry and existing coverage to retain | Rows to check when affected |
 | --- | --- | --- |
-| Ellipse | Full ellipse and bounded elliptic arc, on both sides, with direction, endpoint, through-point, cusp and region cases. | Issue #2961 acceptance, D0 grips, closed result from an open arc, high-origin thin reversed arc, full-interval DWG and cache admission. |
-| Spline (`RS_Spline`) | Polynomial and rational nets, repeated knots, periodic seams and high-degree working examples. Source profile 44 covers the rational degree-6 Trim case. | Changed knot versus bit-identical no-op, closed and periodic geometry, one-sided limits, high-origin frames and fit data accompanying an explicit net. |
-| Spline Points (`LC_SplinePoints`) | Fit and control modes, tangent constraints, repeated fit points and bounded rejection of ill-conditioned chords. | Fit-only, control-only and mixed input, branch provenance, accepted edits, fallback, and persistence after transformations. |
+| Ellipse | Full ellipse and bounded elliptic arc, on both sides, with direction, endpoint, through-point, cusp and region cases. [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) merged as [`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203) and keeps a full-ellipse Curve preview while equivalent same-side picks move. | Issue #2961 acceptance, D0 grips, closed result from an open arc, high-origin thin reversed arc, full-interval DWG and cache admission. Recheck open [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) on a packaged build: the click-does-nothing report remains unconfirmed. |
+| Spline (`RS_Spline`) | Polynomial and rational nets, repeated knots, periodic seams and high-degree working examples. Source profile 44 covers the rational degree-6 Trim case. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged as [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed) and keeps spline offset definitions through exact Mirror and uniform scale. | Changed knot versus bit-identical no-op, closed and periodic geometry, one-sided limits, high-origin frames and fit data accompanying an explicit net. Open [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) still asks for no new offset entity; a control-point edit can still drop the definition. |
+| Spline Points (`LC_SplinePoints`) | Fit and control modes, tangent constraints, repeated fit points and bounded rejection of ill-conditioned chords. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) also keeps spline-points offset definitions through those exact Mirror and uniform-scale operations. | Fit-only, control-only and mixed input, branch provenance, accepted edits, fallback, and persistence after transformations. Open [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) still leaves a control-point edit able to drop the definition. |
 | Parabola | Bounded analytic, four-point reconstruction and endpoint-tangent sources. | Asymmetric ranges, endpoint/curvature boundaries and small-scale high-origin input with its expected promotion or refusal. |
 | Bounded hyperbola | Finite branch and interval, including asymmetric and cusp-boundary cases. Profile 19 covers high-origin Trim. | Both branches and orientations where supported, cusp boundary, translation/scale, plain fragments and unbounded-source refusal. |
 | Line | Bounded segment with an exact straight locus. | Both sides, endpoint order, zero-length refusal, attributes and an independent LINE control through reopen. |
@@ -131,12 +135,42 @@ scaled witnesses where the operation or changed code makes them meaningful.
 
 | Workflow | Implemented behavior and code/test entry | Remaining evidence or decision |
 | --- | --- | --- |
-| Create and repeat | `librecad_offset_creation_action_tests '[gui][offsetcurve][enable]'` covers both controls, saved settings, native and plain output. Repeat can reuse an eligible ellipse definition. A generalized source uses the displayed spline for repeat. [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) refreshes a stationary preview and prompt after distance, copy and mode changes. [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) keeps a full-ellipse preview while equivalent same-side picks move. | Check fixed and mouse distance, side, copies, keep/remove original, layer, mixed batches and zero distance after repeat. Check preview against commit and one undo/redo. Distinguish a valid generalized source from a stale definition in the fallback message. Recheck [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) on a packaged build: the click-does-nothing report is still unconfirmed. |
-| Distance, grips and snaps | [Ellipse grips](../librecad/src/lib/engine/document/entities/lc_offsetcurvesnaps.cpp) support distance edits and Through. Generalized sources use spline reference points. The Properties dialog supports their signed distance. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) keeps spline and spline-points definitions through exact Mirror and uniform scale. | Resolve D0. Compare drag, no-op, refusal, transform, undo and reopen. Check whether a control-point edit invalidates the stored definition. Other typed families and grip edits still fall back to ordinary geometry. |
+| Create and repeat | `librecad_offset_creation_action_tests '[gui][offsetcurve][enable]'` covers both controls, saved settings, native and plain output. Repeat can reuse an eligible ellipse definition. A generalized source uses the displayed spline for repeat. [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) merged as [`a704b00be`](https://github.com/LibreCAD/LibreCAD/commit/a704b00bef79362e55424fba9ecf0870f41baeaa) and refreshes a stationary preview and prompt after distance, copy and mode changes. [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) merged as [`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203) and keeps a full-ellipse preview while equivalent same-side picks move. | Check fixed and mouse distance, side, copies, keep/remove original, layer, mixed batches and zero distance after repeat. Check preview against commit and one undo/redo. Distinguish a valid generalized source from a stale definition in the fallback message. Open [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) still needs packaged confirmation of ellipse Offset clicks and mouse-move preview. #3505 leaves that missing click result unconfirmed. #3488 is related preview work and does not close #3502. |
+| Distance, grips and snaps | [Ellipse grips](../librecad/src/lib/engine/document/entities/lc_offsetcurvesnaps.cpp) support distance edits and Through. Generalized sources use spline reference points. The Properties dialog supports their signed distance. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged as [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed) and keeps spline and spline-points definitions through exact Mirror and uniform scale. | Resolve D0. Compare drag, no-op, refusal, transform, undo and reopen. Open [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) remains after that merge: a control-point edit can still drop the stored definition, and the issue's request for no new entity is still open. Other typed families and grip edits still fall back to ordinary geometry. |
 | Properties and source choice | `librecad_offset_properties_dialog_tests`, `librecad_offset_properties_sheet_tests` and `librecad_offset_update_source_tests '[i-update][action]'` exercise source selection and edits. The sheet restricts geometry edits to ellipse definitions. | Compare dialog, sheet, Quick Info and selection filters for valid, stale and undefined sources. Repick an unchanged line and check identity, selection and history. Reverse it as a control. Check single and batch rollback. |
 | Restore Original | [Restore](../librecad/src/actions/drawing/modify/lc_action_offsetcurve_restoreoriginal.cpp) constructs an ordinary ellipse. `librecad_tests '[i-restore][action]'` covers attributes, duplicate suppression and undo. | Verify type, attributes, duplicate handling, undo/redo and the [source change regression](#reproduced-correctness-gaps). |
 | Trim and Trim Two | `librecad_offset_trim_tests` covers actions. `librecad_offset_source_persistence_tests` covers source and fragment persistence. [#3493](https://github.com/LibreCAD/LibreCAD/pull/3493) applies the opt-in preview timeout to each worker request. | Verify that trimmed fragments stay ordinary through a second save and conversion. Undo before saving must restore the editable curve. Keep the original Trim observations open until individually resolved. |
 | Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` covers painter, pattern and hatch use of displayed geometry. | Close-knot is recorded on `cursor/offset-close-knot-spline-4f9f` at `9086457a2d70a770237ce75f52095c952dfbefba` and stays uncredited. Tiny closed-polyline reopen is recorded on `cursor/offset-tiny-closed-polyline-4f9f` at `d9f95aa20e4eac6bc7b346c7a09e102771c90cde` and stays uncredited. Hatch topology stays open at H 0/5. Compare viewport and export after shared-path changes. |
+
+### Open Offset issues after the post-#3193 merges
+
+[#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) remains open.
+After offsetting a spline, a later Mirror or vertex edit converted the
+offset curve to a plain spline. The reporter asked for no new entity.
+[#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged as
+[`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed).
+That merge keeps spline and spline-points definitions through exact
+Mirror and uniform scale when the transformed cache agrees with the
+ordinary result. A control-point edit can still drop the definition,
+after which a later transform falls back to the edited spline. Other
+typed families and grip edits still fall back to ordinary geometry.
+The request for no new entity remains open.
+
+[#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) remains open.
+Offset of an ellipse showed a preview only when the mouse stopped, a
+click added no offset, and the reporter also said preview updates lagged
+mouse move. [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505)
+merged as [`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203).
+That merge keeps a full-ellipse Curve preview while equivalent same-side
+picks move, and redraws a complete preview from the joined cache. The
+#3505 text still leaves the missing click result unconfirmed. Packaged
+confirmation of the reporter's click and mouse-move complaints is still
+required. [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) merged
+as [`a704b00be`](https://github.com/LibreCAD/LibreCAD/commit/a704b00bef79362e55424fba9ecf0870f41baeaa)
+and refreshes a stationary preview and prompt after distance, copy and
+mode changes. That related preview work does not close #3502. These
+issue records do not change the 26/63 milestone, 7/21 gate, D 0/8 or
+H 0/5 totals.
 
 ### Reproduced correctness gaps
 
@@ -216,7 +250,7 @@ change and run the same selectors before and after it.
 | --- | --- | --- |
 | 1. Offset correctness | Reproduce [Restore and Through](#reproduced-correctness-gaps) separately on current `master`. | Test the failure and positive controls, including history for Restore and the work limits for Through. |
 | 2. Spline correctness | Pair a close but representable knot span with an unrepresentable interior. Trace import, clamping and evaluation on both. | Preserve one-sided geometry and derivatives or refuse without changing the drawing. Follow the [consumer checks](#spline-and-topology-regressions) before broadening admission. |
-| 3. Preview and import | Inject a failure after one valid result in a mixed batch. Exercise both the direct and worker paths. Keep the [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) and [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) preview regressions. | Check all roots, guides and owners together, then replay mutation, document switching and bounded import. |
+| 3. Preview and import | Inject a failure after one valid result in a mixed batch. Exercise both the direct and worker paths. Keep the [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) and [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) preview regressions. Recheck open [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) on a packaged ellipse Offset. | Check all roots, guides and owners together, then replay mutation, document switching and bounded import. Leave #3502 open until packaged click and mouse-move evidence exists. |
 | 4. Retained drawing state | Reproduce a transformed stale dimension with visible and hidden glyphs in a destination with conflicting resources. | Verify the staged tree, dependencies and rollback. Qualify hatch boundaries independently. |
 | 5. Fit intent | Maintainers decide A1.b/c and E1 semantics. Meanwhile reproduce equal-valued stale/current worker requests and characterize unsupported edits. | Prove verifier refusal and binding through callbacks before exposing edits. Use E3 edit results for 6.2 and 6.6, then qualify the selected representation under P1/P2. |
 | 6. Acceptance | Triage each original Trim observation independently. Obtain D0 grip/snap policy before interactive sign-off. | Keep receipts for packaged interaction, independent CAD and installed worker runs under §4. |
