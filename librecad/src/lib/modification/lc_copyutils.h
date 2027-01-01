@@ -56,12 +56,13 @@ namespace LC_CopyUtils {
     /**
      * Puts the entity and its owned descendants on the graphic's layers of the same names, adding missing ones.
      * The children of an INSERT are left as they are: the caller rebuilds them with update() once the insert
-     * and its block are in the graphic.
+     * and its block are in the graphic. Returns false when a new layer cannot be published or a listener
+     * removes the destination record before the copy can bind it.
      * @param source The graphic entity's (and its descendants') layer pointers were copied from. Used to tell a
      *   live layer pointer from one that source has since deleted (RS_Graphic::removeLayer() does not sweep every
      *   descendant of a nested INSERT), which is cleared and never dereferenced.
      */
-    void doCopyEntityLayer(RS_Entity* entity, RS_Graphic* graphic, RS_Graphic* source);
+    bool doCopyEntityLayer(RS_Entity* entity, RS_Graphic* graphic, RS_Graphic* source);
     /**
      * Copies the block, and the blocks it inserts, into the graphic unless it has one of the same name,
      * and clears the given RS_Entity::DwgProvenance bits of each copy.

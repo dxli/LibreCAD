@@ -22,6 +22,7 @@
  */
 
 #include "lc_copyutils.h"
+#include "lc_copypublicationfault.h"
 
 #include <algorithm>
 #include <new>
@@ -963,8 +964,9 @@ QList<RS_Entity*> LC_CopyUtils::copy(const RS_Vector& ref, QList<RS_Entity*>& en
             seenCacheNames.insert(name);
             uniqueCacheNames.push_back(name);
         }
-    if (graphic != nullptr) {
-        // the line types the copy names come along, as its layers and blocks did
+    if (graphic != nullptr && !copied.isEmpty()) {
+        // the line types the copy names come along, as its layers and blocks did.
+        // A fully refused copy must not import names from leftover published styles.
         clipboardGraphic->importReferencedLineTypes(*graphic);
         for (const auto& name : uniqueCacheNames)
             if (const auto* definition = graphic->findLineType(name))
@@ -1034,6 +1036,39 @@ bool visitRetainedDimensions(const RS_Entity& root, Callback callback) {
     return true;
 }
 
+namespace {
+struct PublishedTables {
+    std::unordered_set<const void*> records;
+};
+
+PublishedTables snapshotPublishedTables(RS_Graphic& graphic) {
+    PublishedTables tables;
+    for (unsigned i = 0; i < graphic.countBlocks(); ++i)
+        tables.records.insert(graphic.blockAt(i));
+    for (unsigned i = 0; i < graphic.countLayers(); ++i)
+        tables.records.insert(graphic.layerAt(i));
+    if (const auto* styles = graphic.getDimStyleList()) {
+        for (auto* style : *styles->getStylesList())
+            tables.records.insert(style);
+    }
+    if (const auto* texts = graphic.getTextStyleList()) {
+        for (unsigned i = 0; i < texts->count(); ++i)
+            tables.records.insert(texts->at(i));
+    }
+    for (unsigned i = 0; i < graphic.countLineTypes(); ++i)
+        tables.records.insert(graphic.lineTypeAt(i));
+    return tables;
+}
+
+bool publishedTablesGrew(RS_Graphic& graphic, const PublishedTables& prior) {
+    const auto current = snapshotPublishedTables(graphic);
+    for (const auto* record : current.records) {
+        if (record && prior.records.count(record) == 0) return true;
+    }
+    return false;
+}
+} // namespace
+
 bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* clipboardGraphic,
                                 bool& tablesContaminated, std::vector<RS_Graphic*>& acceptedGraphics,
                                 std::unordered_set<RS_Graphic*>& acceptedGraphicSet,
@@ -1090,7 +1125,10 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
         RS_Graphic* sourceGraphic = e->getGraphic();
         if (!sourceGraphic) return false;
         const auto& dimension = static_cast<const RS_Dimension&>(source);
-        if (!retainedResourcesAdmit(LC_RetainedDimensionResources::stage(dimension, *sourceGraphic, clipboardGraphic)))
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Staging) ||
+            !retainedResourcesAdmit(LC_RetainedDimensionResources::stage(dimension, *sourceGraphic, clipboardGraphic)))
+            return false;
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Allocation))
             return false;
         staged = cloneRetainedDimensionForCopy(dimension, {LC_OffsetCurveTransform::Step::move(-ref)});
         if (!staged) {
@@ -1118,12 +1156,7 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
         if (!canPublishInsertTo(*insert, *clipboardGraphic, disabledCache, definitionCaches,
                                 false, static_cast<const RS_Insert*>(clone)->getData())) return false;
         const bool autoBorders = clipboardGraphic->getAutoUpdateBorders();
-        std::unordered_set<const RS_Block*> priorBlocks;
-        for (unsigned i = 0; i < clipboardGraphic->countBlocks(); ++i)
-            priorBlocks.insert(clipboardGraphic->blockAt(i));
-        std::unordered_set<const RS_Layer*> priorLayers;
-        for (unsigned i = 0; i < clipboardGraphic->countLayers(); ++i)
-            priorLayers.insert(clipboardGraphic->layerAt(i));
+        const auto priorTables = snapshotPublishedTables(*clipboardGraphic);
         bool ready = false;
         try {
             CopyBlockBudget budget;
@@ -1135,29 +1168,41 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
             }
             if (dependenciesReady) {
                 clone->reparent(clipboardGraphic);
-                static_cast<RS_Insert*>(clone)->rebindExplicitBlockSource(*clipboardGraphic->getBlockList());
-                doCopyEntityLayer(clone, clipboardGraphic, e->getGraphic());
-                bool cacheReady = true;
-                if (hasDisabledCache) {
-                    cacheReady = remapDisabledCache(disabledCache, *clipboardGraphic);
-                    if (cacheReady) {
-                        auto* copiedInsert = static_cast<RS_Insert*>(clone);
-                        copiedInsert->reparent(nullptr);
-                        cacheReady = copiedInsert->replaceDetachedDisabledCache(std::move(disabledCache.children));
-                        copiedInsert->reparent(clipboardGraphic);
-                        if (cacheReady) copiedInsert->calculateBorders();
+                if (!LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Rebind)) {
+                    static_cast<RS_Insert*>(clone)->rebindExplicitBlockSource(*clipboardGraphic->getBlockList());
+                    if (doCopyEntityLayer(clone, clipboardGraphic, e->getGraphic())) {
+                        bool cacheReady = true;
+                        if (hasDisabledCache) {
+                            cacheReady = remapDisabledCache(disabledCache, *clipboardGraphic);
+                            if (cacheReady) {
+                                auto* copiedInsert = static_cast<RS_Insert*>(clone);
+                                copiedInsert->reparent(nullptr);
+                                cacheReady = copiedInsert->replaceDetachedDisabledCache(std::move(disabledCache.children));
+                                copiedInsert->reparent(clipboardGraphic);
+                                if (cacheReady) copiedInsert->calculateBorders();
+                            }
+                        }
+                        if (!LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Refresh))
+                            ready = cacheReady && static_cast<RS_Insert*>(clone)->tryRefresh() &&
+                                publishInsertRetainedDimensions(*insert, hasDisabledCache, definitionCaches,
+                                                                *clipboardGraphic);
+                        if (ready) {
+                            // Keep border callbacks disabled until ownership transfers.
+                            clipboardGraphic->setAutoUpdateBorders(false);
+                            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Notification))
+                                ready = false;
+                            else {
+                                clipboardGraphic->addEntity(clone);
+                                staged.release();
+                            }
+                        }
                     }
                 }
-                ready = cacheReady && static_cast<RS_Insert*>(clone)->tryRefresh() &&
-                    publishInsertRetainedDimensions(*insert, hasDisabledCache, definitionCaches,
-                                                    *clipboardGraphic);
-                if (ready) {
-                    // Keep border callbacks disabled until ownership transfers.
-                    clipboardGraphic->setAutoUpdateBorders(false);
-                    clipboardGraphic->addEntity(clone);
-                    staged.release();
-                }
             }
+        } catch (const std::bad_alloc&) {
+            clipboardGraphic->setAutoUpdateBorders(autoBorders);
+            staged.reset();
+            ready = false;
         } catch (...) {
             clipboardGraphic->setAutoUpdateBorders(autoBorders);
             staged.reset();
@@ -1166,17 +1211,10 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
         clipboardGraphic->setAutoUpdateBorders(autoBorders);
         if (!ready) {
             // Table additions may already have been observed. Retain them on
-            // refusal rather than invalidate pointers held by listeners. Do
-            // not accept later entities that could reuse these table records.
-            for (unsigned i = 0; i < clipboardGraphic->countBlocks(); ++i) {
-                const auto* block = clipboardGraphic->blockAt(i);
-                if (block && priorBlocks.count(block) == 0)
-                    tablesContaminated = true;
-            }
-            for (unsigned i = 0; i < clipboardGraphic->countLayers(); ++i) {
-                const auto* layer = clipboardGraphic->layerAt(i);
-                if (layer && priorLayers.count(layer) == 0) tablesContaminated = true;
-            }
+            // refusal rather than invalidate pointers held by listeners. Later
+            // entities stay refused so they cannot reuse these table records.
+            if (publishedTablesGrew(*clipboardGraphic, priorTables))
+                tablesContaminated = true;
             staged.reset();
             return false;
         }
@@ -1198,25 +1236,43 @@ bool LC_CopyUtils::doCopyEntity(RS_Entity* e, const RS_Vector& ref, RS_Graphic* 
         return true;
     }
 
-    if (isRetainedCopyDimension(*e) && e->getGraphic() &&
-        !publishRetainedDimension(static_cast<const RS_Dimension&>(*e), *e->getGraphic(), *clipboardGraphic)) {
-        tablesContaminated = true;
+    const auto priorTables = snapshotPublishedTables(*clipboardGraphic);
+    try {
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Allocation))
+            throw std::bad_alloc();
+        if (isRetainedCopyDimension(*e) && e->getGraphic() &&
+            !publishRetainedDimension(static_cast<const RS_Dimension&>(*e), *e->getGraphic(), *clipboardGraphic)) {
+            if (publishedTablesGrew(*clipboardGraphic, priorTables))
+                tablesContaminated = true;
+            return false;
+        }
+
+        clone->reparent(clipboardGraphic);
+        // e, not clone: once reparented, the clone's own getGraphic() answers
+        // with clipboardGraphic, which is the destination doCopyEntityLayer
+        // needs to check against, not the source the copied layer pointers
+        // still name.
+        if (!doCopyEntityLayer(clone, clipboardGraphic, e->getGraphic())) {
+            if (publishedTablesGrew(*clipboardGraphic, priorTables))
+                tablesContaminated = true;
+            return false;
+        }
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Notification)) {
+            if (publishedTablesGrew(*clipboardGraphic, priorTables))
+                tablesContaminated = true;
+            return false;
+        }
+        clipboardGraphic->addEntity(clone);
+        staged.release();
+        return true;
+    } catch (const std::bad_alloc&) {
+        if (publishedTablesGrew(*clipboardGraphic, priorTables))
+            tablesContaminated = true;
         return false;
     }
-
-    clipboardGraphic->addEntity(clone);
-    staged.release();
-    clone->reparent(clipboardGraphic);
-
-    // e, not clone: once reparented, the clone's own getGraphic() answers
-    // with clipboardGraphic, which is the destination doCopyEntityLayer
-    // needs to check against, not the source the copied layer pointers
-    // still name.
-    doCopyEntityLayer(clone, clipboardGraphic, e->getGraphic());
-    return true;
 }
 
-void LC_CopyUtils::doCopyEntityLayer(RS_Entity* entity, RS_Graphic* graphic, RS_Graphic* source) {
+bool LC_CopyUtils::doCopyEntityLayer(RS_Entity* entity, RS_Graphic* graphic, RS_Graphic* source) {
     // layer could be null if copy is performed in font file, where block is open. LibreCAD#2110
     RS_Layer* layer = entity->getLayer(false);
     if (layer != nullptr) {
@@ -1236,8 +1292,13 @@ void LC_CopyUtils::doCopyEntityLayer(RS_Entity* entity, RS_Graphic* graphic, RS_
     if (layer != nullptr) {
         RS_Layer* ownLayer = graphic->findLayer(layer->getName());
         if (ownLayer == nullptr) {
+            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Layer))
+                return false;
             ownLayer = layer->clone();
             graphic->addLayer(ownLayer);
+            // A listener may replace or remove the record during addLayer.
+            ownLayer = graphic->findLayer(layer->getName());
+            if (ownLayer == nullptr) return false;
         }
         entity->setLayer(ownLayer);
     }
@@ -1249,11 +1310,11 @@ void LC_CopyUtils::doCopyEntityLayer(RS_Entity* entity, RS_Graphic* graphic, RS_
     if (entity->isContainer() && entity->rtti() != RS2::EntityInsert
         && static_cast<RS_EntityContainer*>(entity)->isOwner()) {
         for (RS_Entity* child : *static_cast<RS_EntityContainer*>(entity)) {
-            if (child != nullptr) {
-                doCopyEntityLayer(child, graphic, source);
-            }
+            if (child != nullptr && !doCopyEntityLayer(child, graphic, source))
+                return false;
         }
     }
+    return true;
 }
 
 // Enumerate only definitions stored in owned containers. An INSERT's cached
@@ -1314,9 +1375,16 @@ bool copyBlockWithBudget(const RS_Block* block, RS_Graphic* graphic, const unsig
             return false;
         }
     }
+    if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Block)) {
+        delete blockClone;
+        return false;
+    }
     graphic->addBlock(blockClone);
+    if (graphic->findBlock(block->getName()) != blockClone &&
+        graphic->findBlock(block->getName()) == nullptr)
+        return false;
     for (RS_Entity* e : *blockClone) {
-        LC_CopyUtils::doCopyEntityLayer(e, graphic, source);
+        if (!LC_CopyUtils::doCopyEntityLayer(e, graphic, source)) return false;
     }
     // Discover definitions from the original tree before rebinding the clone.
     // Block cloning preserves owned definition order, including nested groups.
@@ -1335,6 +1403,7 @@ bool copyBlockWithBudget(const RS_Block* block, RS_Graphic* graphic, const unsig
     if (!visitOwnedDefinitionInserts(*blockClone, budget, [&](RS_Insert* nested) {
         if (next >= originals.size()) return false;
         const auto* original = originals[next++];
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Rebind)) return false;
         nested->rebindExplicitBlockSource(*graphic->getBlockList());
         if (!budget.definitionCaches) return true;
         const auto found = budget.definitionCaches->plans.find(original);
@@ -1359,41 +1428,61 @@ bool copyBlockWithBudget(const RS_Block* block, RS_Graphic* graphic, const unsig
     // The inserts in the copy came with their expansions, built from the
     // source's blocks and on its layers, and nothing rebuilds those of a
     // block definition later: do it now that the blocks they insert are here.
+    if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Refresh)) return false;
     blockClone->updateInserts();
     return true;
 }
 } // namespace
 
+// Publication contract for retained dimension resources:
+// - Staging, allocation and unresolved snapshots refuse before any table write.
+// - Destination definitions that already own a name stay in place.
+// - After a style, text style, linetype, block or layer has been added,
+//   listeners may already hold that record. A later failure keeps those
+//   records and refuses the rest of the same copy batch. Paste stops the
+//   remaining clipboard entities. A later separate copy clears the clipboard
+//   tables, including published styles. A later separate paste may reuse the
+//   preserved destination definitions.
 bool publishRetainedDimension(const RS_Dimension& source, RS_Graphic& sourceGraphic, RS_Graphic& destination) {
+    if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Staging)) return false;
     auto snapshot = LC_RetainedDimensionResources::stage(source, sourceGraphic, &destination);
     if (!snapshot) return false;
     RS_Graphic& snap = *snapshot.graphic;
     if (const auto* styles = snap.getDimStyleList()) {
         for (auto* style : *styles->getStylesList()) {
-            if (style && !destination.getDimStyleList()->findByName(style->getName()))
-                destination.addDimStyle(style->getCopy());
+            if (!style || destination.getDimStyleList()->findByName(style->getName())) continue;
+            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Style)) return false;
+            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Allocation))
+                throw std::bad_alloc();
+            destination.addDimStyle(style->getCopy());
+            if (!destination.getDimStyleList()->findByName(style->getName())) return false;
         }
     }
     if (const auto* texts = snap.getTextStyleList()) {
         for (unsigned i = 0; i < texts->count(); ++i) {
             auto* style = texts->at(i);
-            if (style && !destination.getTextStyleList()->find(style->getName()))
-                destination.getTextStyleList()->addStyle(new LC_TextStyle(*style));
+            if (!style || destination.getTextStyleList()->find(style->getName())) continue;
+            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::TextStyle)) return false;
+            destination.getTextStyleList()->addStyle(new LC_TextStyle(*style));
+            if (!destination.getTextStyleList()->find(style->getName())) return false;
         }
     }
     for (unsigned i = 0; i < snap.countLineTypes(); ++i) {
         const auto* line = snap.lineTypeAt(i);
         if (!line || destination.findLineType(line->name)) continue;
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::LineType)) return false;
         auto* copy = new LC_LineType(line->name);
         copy->description = line->description;
         copy->pattern = line->pattern;
         copy->origin = line->origin;
         copy->hasImportedRecord = line->hasImportedRecord;
         destination.addLineType(copy);
+        if (!destination.findLineType(line->name)) return false;
     }
     for (unsigned i = 0; i < snap.countBlocks(); ++i) {
         auto* block = snap.blockAt(i);
         if (!block || destination.findBlock(block->getName())) continue;
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Block)) return false;
         LC_CopyUtils::doCopyBlock(block, &destination, 0);
         if (!destination.findBlock(block->getName())) return false;
     }
@@ -1609,8 +1698,11 @@ void LC_CopyUtils::paste(const RS_PasteData& data, RS_Graphic* graphic, LC_Docum
         const RS_Entity& source = disabledShell ? static_cast<const RS_Entity&>(*disabledShell) : *e;
         if (isRetainedCopyDimension(source)) {
             RS_Graphic* sourceGraphic = src;
-            if (!sourceGraphic || !retainedResourcesAdmit(LC_RetainedDimensionResources::stage(
+            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Staging) ||
+                !sourceGraphic || !retainedResourcesAdmit(LC_RetainedDimensionResources::stage(
                     static_cast<const RS_Dimension&>(source), *sourceGraphic, graphic)))
+                continue;
+            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Allocation))
                 continue;
             clone = cloneRetainedDimensionForCopy(static_cast<const RS_Dimension&>(source), steps);
             if (!clone) {
@@ -1661,6 +1753,7 @@ void LC_CopyUtils::paste(const RS_PasteData& data, RS_Graphic* graphic, LC_Docum
             }
             if (!dependenciesReady) break;
             clone->reparent(graphic);
+            if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Rebind)) break;
             static_cast<RS_Insert*>(clone.get())->rebindExplicitBlockSource(*graphic->getBlockList());
             if (hasDisabledCache) {
                 if (!remapDisabledCache(disabledCache, *graphic)) break;
@@ -1679,7 +1772,8 @@ void LC_CopyUtils::paste(const RS_PasteData& data, RS_Graphic* graphic, LC_Docum
         if (isRetainedCopyDimension(*e) &&
             !publishRetainedDimension(static_cast<const RS_Dimension&>(*e), *src, *graphic))
             break;
-        doCopyEntityLayer(clone.get(), graphic, src);
+        if (!doCopyEntityLayer(clone.get(), graphic, src)) break;
+        if (LC_CopyPublicationFault::hit(LC_CopyPublicationFault::Point::Notification)) break;
         // A pasted entity never replaces what it was copied from, so it never
         // keeps that entity's identity, even when the caller's undo section
         // also deletes entities of its own in the same batch (Paste to
