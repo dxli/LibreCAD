@@ -9,6 +9,8 @@ using namespace LC_FilterDxfrwDetail;
 // P3 #2: structural-collision remap built by fileExport — rewrite the
 // handle (and typed references to it) of preserved objects that
 // collide with the writer's fixed structural handles.
+
+#ifdef DWGSUPPORT
 std::uint32_t RS_FilterDXFRW::DwgObjectWriter::remapHandle(std::uint32_t h) {
   return filter.resolveDwgWriteHandle(h);
 }
@@ -858,3 +860,4 @@ bool RS_FilterDXFRW::DwgObjectWriter::remapRequiredFieldCadValue(
   value.m_handle = outputHandle;
   return true;
 }
+#endif // DWGSUPPORT

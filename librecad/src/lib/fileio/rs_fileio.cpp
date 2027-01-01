@@ -29,12 +29,7 @@
 #include <cstddef>
 #include <QApplication>
 #include <QFileInfo>
-#include <QTextStream>
-#include <cstddef>
-#ifdef DWGSUPPORT
-#include <QApplication>
 #include <QMessageBox>
-#endif
 #include <QTextStream>
 #include "rs_debug.h"
 #include "rs_dialogfactory.h"

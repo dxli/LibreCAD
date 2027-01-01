@@ -2053,8 +2053,9 @@ public:
   // The format that writes DWG files of @p version, or RS2::FormatUnknown
   // for a version LibreCAD cannot write.
   static RS2::FormatType formatForDwgVersion(DRW::Version version);
-  static RS2::FormatType formatForDxfVersion(DRW::Version version);
 #endif
+  // DXF import maps the source version even when DWG support is off.
+  static RS2::FormatType formatForDxfVersion(DRW::Version version);
 
   // Import:
   bool fileImport(RS_Graphic &g, const QString &file,
@@ -3157,9 +3158,9 @@ private:
   bool allowsDwgDataStoragePresenceBit(std::uint32_t sourceHandle) const;
   bool canReplayDwgDataStorage(std::uint32_t sourceHandle) const;
   void printDwgError(int le);
+#endif
   QString strVal(const DRW_Variant *var);
   QString printDwgVersion(int v);
-#endif
 
   /** Pointer to the m_graphic we currently operate on. */
   RS_Graphic *m_graphic = nullptr;
@@ -3400,6 +3401,13 @@ private:
   // Non-owning active-export observers; local RAII owners clear before delete.
   dxfRW *m_dxfW{nullptr};
   dxfRW *m_dxfR{nullptr};
+  bool writingDwg() const {
+#ifdef DWGSUPPORT
+    return m_dwgW != nullptr;
+#else
+    return false;
+#endif
+  }
 #ifdef DWGSUPPORT
   // Null outside the current fileExport() operation, including failed saves.
   dwgRW *m_dwgW{nullptr};

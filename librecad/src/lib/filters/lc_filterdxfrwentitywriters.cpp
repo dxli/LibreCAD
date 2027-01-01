@@ -612,11 +612,13 @@ void RS_FilterDXFRW::writePoint(const RS_Point *p) {
   getEntityAttributes(&point, p);
   point.basePoint.x = p->getStartpoint().x;
   point.basePoint.y = p->getStartpoint().y;
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writePoint(&point))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writePoint(&point));
 }
 
@@ -630,11 +632,13 @@ void RS_FilterDXFRW::writeLine(const RS_Line *l) {
   line.basePoint.y = l->getStartpoint().y;
   line.secPoint.x = l->getEndpoint().x;
   line.secPoint.y = l->getEndpoint().y;
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeLine(&line))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeLine(&line));
 }
 
@@ -647,11 +651,13 @@ void RS_FilterDXFRW::writeCircle(const RS_Circle *c) {
   circle.basePoint.x = c->getCenter().x;
   circle.basePoint.y = c->getCenter().y;
   circle.radious = c->getRadius();
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeCircle(&circle))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeCircle(&circle));
 }
 
@@ -697,11 +703,13 @@ void RS_FilterDXFRW::writeArc(const RS_Arc *a) {
     arc.staangle = a->getAngle1();
     arc.endangle = a->getAngle2();
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeArc(&arc))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeArc(&arc));
 }
 
@@ -784,11 +792,13 @@ void RS_FilterDXFRW::writeLWPolyline(RS_Polyline *l) {
       }
     }
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeLWPolyline(&pol))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeLWPolyline(&pol));
 }
 
@@ -877,11 +887,13 @@ void RS_FilterDXFRW::writePolyline(const RS_Polyline *p) {
       }
     }
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writePolyline(&pol))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writePolyline(&pol));
 }
 
@@ -896,6 +908,7 @@ void RS_FilterDXFRW::writeSpline(RS_Spline *s) {
   const auto degree = s->getDegree();
   const auto &sourceData = s->getData();
   bool writeTangentFitPoints = false;
+  #ifdef DWGSUPPORT
   if (m_dwgW && sourceData.fitTangentsConstrained &&
       s->hasCurrentFitDefinition() && degree == 3 &&
       sourceData.type == RS_SplineData::SplineType::ClampedOpen &&
@@ -942,6 +955,8 @@ void RS_FilterDXFRW::writeSpline(RS_Spline *s) {
           sameNumbers(regenerated.weights, sourceData.weights);
     }
   }
+  #endif
+  #ifdef DWGSUPPORT
   if (m_dwgW && sourceData.fitTangentsConstrained &&
       s->hasCurrentFitDefinition() && !writeTangentFitPoints) {
     RS_DEBUG->print(RS_Debug::D_WARNING,
@@ -951,6 +966,7 @@ void RS_FilterDXFRW::writeSpline(RS_Spline *s) {
     m_writeFailed = true;
     return;
   }
+  #endif
   const auto invalidNativeControls = [s, &sourceData] {
     return s->rtti() == RS2::EntityOffsetCurve &&
         std::any_of(sourceData.controlPoints.begin(), sourceData.controlPoints.end(),
@@ -1025,7 +1041,7 @@ void RS_FilterDXFRW::writeSpline(RS_Spline *s) {
   // mutation and provenance handling remain covered by the fit-edit plan.
   const auto canWriteMixedFitSamples = [&] {
     constexpr std::size_t maxFitSamples = 4096;
-    if (m_dwgW || degree != 2 || !s->hasCurrentFitDefinition() ||
+    if (writingDwg() || degree != 2 || !s->hasCurrentFitDefinition() ||
         splineData.fitTangentsConstrained ||
         splineData.fitPoints.empty() ||
         splineData.fitPoints.size() > maxFitSamples ||
@@ -1158,7 +1174,7 @@ void RS_FilterDXFRW::writeSpline(RS_Spline *s) {
     sp.knotslist =
         s->isClosed() ? sourceData.knotslist : s->getUnwrappedKnotVector();
     sp.nknots = static_cast<std::int32_t>(sp.knotslist.size());
-    if (splineData.fitTangentsConstrained && !m_dwgW &&
+    if (splineData.fitTangentsConstrained && !writingDwg() &&
         s->hasCurrentFitDefinition()) {
       sp.nfit = static_cast<std::int32_t>(splineData.fitPoints.size());
       for (const RS_Vector &point : splineData.fitPoints)
@@ -1173,11 +1189,13 @@ void RS_FilterDXFRW::writeSpline(RS_Spline *s) {
 
   getEntityAttributes(&sp, s);
   sp.extData = std::move(*merged);
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeSpline(&sp))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeSpline(&sp));
 }
 
@@ -1198,11 +1216,13 @@ void RS_FilterDXFRW::writeSplinePoints(LC_SplinePoints *s) {
       line.secPoint.x = cp.at(1).x;
       line.secPoint.y = cp.at(1).y;
       getEntityAttributes(&line, s);
+      #ifdef DWGSUPPORT
       if (m_dwgW) {
         if (!m_dwgW->writeLine(&line))
           m_writeFailed = true;
         return;
       }
+      #endif
       noteDxfWrite(m_dxfW->writeLine(&line));
     }
     return;
@@ -1244,7 +1264,7 @@ void RS_FilterDXFRW::writeSplinePoints(LC_SplinePoints *s) {
   // control net because its constrained fit scenario diverges in ODA.
   const bool writeFitScenario = !data.useControlPoints && !data.cut &&
                                 fitPoints.size() >= 2 &&
-                                (!data.fitTangentsConstrained || !m_dwgW) &&
+                                (!data.fitTangentsConstrained || !writingDwg()) &&
                                 !s->isClosed();
   sp.degree = 2;
   sp.nfit = writeFitScenario ? static_cast<std::int32_t>(fitPoints.size()) : 0;
@@ -1266,7 +1286,7 @@ void RS_FilterDXFRW::writeSplinePoints(LC_SplinePoints *s) {
   } else {
     sp.ncontrol = nCtrls + (s->isClosed() ? 2 : 0);
     sp.nknots = sp.ncontrol + 3;
-    if (data.fitTangentsConstrained && !m_dwgW) {
+    if (data.fitTangentsConstrained && !writingDwg()) {
       sp.nfit = static_cast<std::int32_t>(fitPoints.size());
       for (const RS_Vector &point : fitPoints)
         sp.fitlist.push_back(std::make_shared<DRW_Coord>(point.x, point.y));
@@ -1314,6 +1334,7 @@ void RS_FilterDXFRW::writeSplinePoints(LC_SplinePoints *s) {
   }
 
   getEntityAttributes(&sp, s);
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!writeFitScenario) {
       sp.fitlist.clear();
@@ -1323,6 +1344,7 @@ void RS_FilterDXFRW::writeSplinePoints(LC_SplinePoints *s) {
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeSpline(&sp));
 }
 
@@ -1346,11 +1368,13 @@ void RS_FilterDXFRW::writeEllipse(const RS_Ellipse *s) {
     el.staparam = s->getAngle1();
     el.endparam = s->getAngle2();
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeEllipse(&el))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeEllipse(&el));
 }
 
@@ -1365,11 +1389,13 @@ void RS_FilterDXFRW::writeHyperbola(LC_Hyperbola *h) {
   DRW_Spline spl;
   getEntityAttributes(&spl, h);
   if (LC_HyperbolaSpline::hyperbolaToSpline(h->getData(), spl)) {
+    #ifdef DWGSUPPORT
     if (m_dwgW) {
       if (!m_dwgW->writeSpline(&spl))
         m_writeFailed = true;
       return;
     }
+    #endif
     if (m_dxfW)
       noteDxfWrite(m_dxfW->writeSpline(&spl));
   }
@@ -1385,11 +1411,13 @@ void RS_FilterDXFRW::writeParabola(LC_Parabola *p) {
   DRW_Spline spl;
   getEntityAttributes(&spl, p);
   if (LC_ParabolaSpline::parabolaToSpline(p->getData(), spl)) {
+    #ifdef DWGSUPPORT
     if (m_dwgW) {
       if (!m_dwgW->writeSpline(&spl))
         m_writeFailed = true;
       return;
     }
+    #endif
     if (m_dxfW)
       noteDxfWrite(m_dxfW->writeSpline(&spl));
   }
@@ -1515,9 +1543,13 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
     // only its DWG form has fields for an annotation-scale payload or a
     // column layout.
     const bool embedsMText =
+#ifdef DWGSUPPORT
         (m_dwgW != nullptr ? m_dwgW->getVersion() : m_dxfExportVersion) >=
         DRW::AC1032;
-    const bool writesAttribScaleState = embedsMText && m_dwgW != nullptr;
+#else
+        m_dxfExportVersion >= DRW::AC1032;
+#endif
+    const bool writesAttribScaleState = embedsMText && writingDwg();
 
     attributeTexts.reserve(attributes.size());
     for (const auto &[sidecar, candidate] : attributes) {
@@ -1534,7 +1566,7 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
       // the MTEXT; elsewhere the record keeps the text hidden in its stead.
       // A visibility changed in the drawing since is written as it is.
       const bool mtextHidden = sidecar.hasMText && !sidecar.mtext.visible;
-      const bool mtextKeepsItsOwn = embedsMText && m_dwgW != nullptr;
+      const bool mtextKeepsItsOwn = embedsMText && writingDwg();
       const bool shownAsRead = sidecar.recordVisible &&
                                (sidecar.flags & 0x1) == 0 && !mtextHidden;
       if (attrib.visible == shownAsRead) {
@@ -1560,7 +1592,7 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
         mtext->extPoint = sidecar.extPoint;
         mtext->height = data.height;
         mtext->widthscale = data.width;
-        mtext->text = toDxfString(data.text, m_dwgW == nullptr).toUtf8().toStdString();
+        mtext->text = toDxfString(data.text, !writingDwg()).toUtf8().toStdString();
         mtext->style = data.style.toUtf8().toStdString();
         mtext->angle = data.angle * 180.0 / M_PI;
         setMTextLayout(*mtext, data);
@@ -1620,9 +1652,12 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
           std::uint32_t annotativeAppHandle = 0;
           bool keepScaleState = writesAttribScaleState && !layoutEdited &&
                                 candidate->sourceHandle() != 0;
-          if (keepScaleState && !saved.annotativeData.empty() &&
-              !resolveDwgWriteAppIdHandle(saved.annotativeAppHandle,
-                                          &annotativeAppHandle)) {
+          if (keepScaleState && !saved.annotativeData.empty()
+#ifdef DWGSUPPORT
+              && !resolveDwgWriteAppIdHandle(saved.annotativeAppHandle,
+                                             &annotativeAppHandle)
+#endif
+          ) {
             RS_DEBUG->print(RS_Debug::D_WARNING,
                             "RS_FilterDXFRW: ATTRIB annotation scale data "
                             "names APPID 0x%X, which is not written",
@@ -1641,7 +1676,7 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
           // of a DXF cannot: there the text of the drawing goes in its place.
           const bool replayText =
               !textEdited &&
-              (m_dwgW != nullptr || fitsDxfLine(saved.text)) &&
+              (writingDwg() || fitsDxfLine(saved.text)) &&
               !(valignEdited &&
                 hasMTextAlignmentPrefix(
                     toNativeString(QString::fromUtf8(saved.text.c_str()))));
@@ -1712,7 +1747,7 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
           }
         }
         mtext->secPoint =
-            mtextXAxis(data.angle, storedXAxis, angleEdited, m_dwgW != nullptr);
+            mtextXAxis(data.angle, storedXAxis, angleEdited, writingDwg());
         // One marker in one record: the XDATA of an ATTRIB record is the
         // ATTRIB's in DXF, and the embedded MTEXT of a DWG has none.
         setMTextRtlMarker(attrib, rtlLayoutOf(data));
@@ -1730,12 +1765,12 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
         // a backslash of the text is a backslash and no code. Either is laid
         // out below as the text of one line it stands for.
         QString shownValue = plain;
-        if (keepStored && (m_dwgW != nullptr || fitsDxfLine(sidecar.value))) {
+        if (keepStored && (writingDwg() || fitsDxfLine(sidecar.value))) {
           attrib.text = sidecar.value;
           shownValue = toNativeSingleLineString(
               QString::fromUtf8(sidecar.value.c_str()));
         } else {
-          attrib.text = toDxfSingleLineString(plain, m_dwgW == nullptr)
+          attrib.text = toDxfSingleLineString(plain, !writingDwg())
                             .toUtf8()
                             .toStdString();
         }
@@ -1749,14 +1784,18 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
         // text it stands for.
         setMultilineAttribPlacement(attrib, *mtext, data, sidecar,
                                     firstPointEdited, shownValue);
-        if (m_dwgW != nullptr) {
+        if (writingDwg()) {
           // The MTEXT refers to the text style and the layer of its
           // attribute by the handles they have in the file being written.
+          #ifdef DWGSUPPORT
           mtext->styleH.ref = dwgWriteHandleByName(
               m_dwgWriteTextStyleHandleByName, mtext->style);
+          #endif
+          #ifdef DWGSUPPORT
           if (const std::uint32_t layer = dwgWriteHandleByName(
                   m_dwgWriteLayerHandleByName, attrib.layer))
             mtext->setDwgLayerHandle(layer);
+          #endif
         }
         if (!embedsMText) {
           attrib.attVersion = 0;
@@ -1766,7 +1805,7 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
           // only; type 0 or 1 would be written as a single line without it.
           if (attrib.m_attributeType <= 1)
             attrib.m_attributeType = 2;
-          if (m_dwgW != nullptr) {
+          if (writingDwg()) {
             // AutoCAD writes class version 0 for a multi-line attribute too.
             attrib.attVersion = 0;
             completeEmbeddedMTextForDwg(
@@ -1781,7 +1820,7 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
         attrib.height = source->getHeight();
         attrib.widthscale = source->getWidthRel();
         attrib.text =
-            toDxfSingleLineString(source->getText(), m_dwgW == nullptr)
+            toDxfSingleLineString(source->getText(), !writingDwg())
                 .toUtf8()
                 .toStdString();
         attrib.style = source->getStyle().toUtf8().toStdString();
@@ -1791,14 +1830,17 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
       }
       // Of one line or of several: in a DWG the ATTRIB names its text style
       // by the handle of the style's record.
-      if (m_dwgW != nullptr) {
+      if (writingDwg()) {
+        #ifdef DWGSUPPORT
         attrib.styleH.ref = dwgWriteHandleByName(
             m_dwgWriteTextStyleHandleByName, attrib.style);
+        #endif
       }
       removeInsertAttribSidecar(attrib);
       in.attlist.push_back(std::make_shared<DRW_Attrib>(std::move(attrib)));
     }
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
 #ifdef DWGSUPPORT
     // Keep the ATTRIB..SEQEND handles taken in prepareDwgEntityHandleMap()
@@ -1844,5 +1886,6 @@ void RS_FilterDXFRW::writeInsert(const RS_Insert *i) {
 #endif
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeInsert(&in));
 }

@@ -88,10 +88,13 @@ struct Target {
 };
 const Target kTargets[] = {
     {RS2::FormatDXFRW2018, "dxf2018", ".dxf", true, true},  {RS2::FormatDXFRW, "dxf2007", ".dxf", true, false},
-    {RS2::FormatDXFRW2000, "dxf2000", ".dxf", true, false}, {RS2::FormatDWG2018, "dwg2018", ".dwg", false, true},
+    {RS2::FormatDXFRW2000, "dxf2000", ".dxf", true, false},
+#ifdef DWGSUPPORT
+    {RS2::FormatDWG2018, "dwg2018", ".dwg", false, true},
     {RS2::FormatDWG2013, "dwg2013", ".dwg", false, false},  {RS2::FormatDWG2010, "dwg2010", ".dwg", false, false},
     {RS2::FormatDWG2007, "dwg2007", ".dwg", false, false},  {RS2::FormatDWG2004, "dwg2004", ".dwg", false, false},
     {RS2::FormatDWG, "dwg2000", ".dwg", false, false},
+#endif
 };
 
 // The DXF formats that only the cases about the value of an attribute save
@@ -112,6 +115,15 @@ const Target& target(const std::string& name) {
     const auto other = std::find_if(std::begin(kOtherDxfTargets), std::end(kOtherDxfTargets), named);
     REQUIRE(other != std::end(kOtherDxfTargets));
     return *other;
+}
+
+bool formatAvailable(const char* name) {
+#ifdef DWGSUPPORT
+    (void)name;
+    return true;
+#else
+    return std::string(name).rfind("dwg", 0) != 0;
+#endif
 }
 
 // Every format that has no MTEXT in an attribute: twelve, seven of DXF and
@@ -438,6 +450,7 @@ void checkRepeatsSource(const DxfRecord& source, const std::filesystem::path& wr
     }
 }
 
+#ifdef DWGSUPPORT
 // What libdxfrw reads of a DWG, without the filter in between: the block
 // references with their attributes, the texts of their own, and the handle
 // of every registered application, layer, linetype and text style by its name.
@@ -500,6 +513,7 @@ const DRW_MText& onlyEmbeddedMText(const DwgContent& content) {
     REQUIRE(attribute.mtext != nullptr);
     return *attribute.mtext;
 }
+#endif
 
 // The attribute's own value in a saved file, as the file holds it: group 1 of
 // the ATTRIB itself in a DXF, the text value of the ATTRIB in a DWG. It is
@@ -511,9 +525,14 @@ std::string attributeValueIn(const std::filesystem::path& file, const Target& of
         REQUIRE(value.size() == 1);
         return value.front();
     }
+#ifdef DWGSUPPORT
     DwgContent content;
     readDwg(file, content);
     return onlyDwgAttribute(content).text;
+#else
+    FAIL("DWG attribute reads need DWG support");
+    return {};
+#endif
 }
 
 // Two characters as UTF-8, which is what a text of a file or of the drawing
@@ -634,6 +653,7 @@ constexpr int kMTextTransparency = 0x03000080;
 // MTEXT inside an attribute can have. The value of the attribute itself is
 // not empty, so that the cases on this source do not depend on what a format
 // without the MTEXT gets as the value.
+#ifdef DWGSUPPORT
 struct AttributeDwgSource : lc::test::NullDrwInterface {
     double m_angle = 0.0;                   // of the text, in radians
     bool m_dataNamesNoApplication = false;  // the data names a handle that no record of the file has
@@ -783,16 +803,26 @@ private:
     std::uint32_t m_block = 0;
     bool m_insertWritten = false;
 };
+#endif
 
 // The formats the cases on that source save to; the one that holds the data
 // comes first.
-const std::vector<const char*> kScaleDataFormats{"dwg2018", "dxf2018", "dxf2007", "dxf2000", "dwg2013", "dwg2000"};
+const std::vector<const char*> kScaleDataFormats{
+#ifdef DWGSUPPORT
+    "dwg2018",
+#endif
+    "dxf2018", "dxf2007", "dxf2000"
+#ifdef DWGSUPPORT
+    , "dwg2013", "dwg2000"
+#endif
+};
 
 // A DWG 2018 that was saved with the data: the bytes and the number after
 // them are the source's, and nothing is reported. The data names its
 // application by handle, and a save gives every record a handle of its own,
 // so the handle is the one of the application in the saved file, which is
 // not the number the source had.
+#ifdef DWGSUPPORT
 void checkScaleDataKept(const Saved& saved, const AttributeDwgSource& source) {
     CAPTURE(saved.m_file.filename().string());
     DwgContent written;
@@ -809,6 +839,7 @@ void checkScaleDataKept(const Saved& saved, const AttributeDwgSource& source) {
     CHECK(mtext.m_r2018AnnotativeAppHandle == application);
     CHECK(saved.m_report.find("annotation scale") == std::string::npos);
 }
+#endif
 
 // A save that left the data out says so, and has the block reference and
 // its attribute all the same. In a DWG 2018 the MTEXT is then one without
@@ -822,6 +853,7 @@ void checkScaleDataLeftOut(const Saved& saved, const Target& to) {
         CHECK(lc::test::dxfRecords(saved.m_file, "INSERT").size() == 1);
         CHECK(lc::test::dxfRecords(saved.m_file, "ATTRIB").size() == 1);
     }
+#ifdef DWGSUPPORT
     else if (to.m_embedsMText) {
         DwgContent written;
         readDwg(saved.m_file, written);
@@ -833,6 +865,7 @@ void checkScaleDataLeftOut(const Saved& saved, const Target& to) {
         CHECK(mtext.m_r2018AppIdHandle == 0u);
         CHECK(mtext.m_r2018ColumnType == 0);
     }
+#endif
 }
 
 // One change of an annotative attribute at a time, saved to every format.
@@ -840,6 +873,7 @@ void checkScaleDataLeftOut(const Saved& saved, const Target& to) {
 // next to a text the data was not read with: the save succeeds without it.
 // The change is made the way the tools make it, by a clone in the place of
 // the text, or on the text itself, as a plugin makes it.
+#ifdef DWGSUPPORT
 void checkEditedAnnotativeAttribute(const Bench& bench, const bool onTheTextItself) {
     AttributeDwgSource source;
     source.m_angle = 0.7;
@@ -859,6 +893,9 @@ void checkEditedAnnotativeAttribute(const Bench& bench, const bool onTheTextItse
     };
     for (const Edit& edit : edits) {
         for (const char* format : kScaleDataFormats) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(edit.m_name, to.m_name);
             EditableDrawing drawing;
@@ -884,6 +921,7 @@ void checkEditedAnnotativeAttribute(const Bench& bench, const bool onTheTextItse
         }
     }
 }
+#endif
 
 // A drawing of AutoCAD's own that is not in the repository; empty when the
 // directory of such drawings is not given or does not have it.
@@ -1028,6 +1066,9 @@ std::vector<std::filesystem::path> saveAll(const Bench& bench, EditableDrawing& 
                                            const char* block = nullptr) {
     std::vector<std::filesystem::path> dxfFiles;
     for (const char* format : formats) {
+        if (!formatAvailable(format)) {
+            continue;
+        }
         const Target to = target(format);
         CAPTURE(variant, to.m_name);
         const auto file = save(bench, drawing, variant, to);
@@ -1294,6 +1335,7 @@ TEST_CASE("an untouched multi-line attribute is written back as it was read",
         checkWrittenDxf(again);
         checkRepeatsSource(source, again);
 
+#ifdef DWGSUPPORT
         // The same through a DWG: its content is read here as the drawing it
         // opens as, and as the DXF that drawing is saved to.
         const auto dwg = save(bench, drawing, preset.m_name, target("dwg2018"));
@@ -1306,6 +1348,7 @@ TEST_CASE("an untouched multi-line attribute is written back as it was read",
         const auto viaDwg = save(bench, fromDwg, std::string(preset.m_name) + "_dwg2018", target("dxf2018"));
         checkWrittenDxf(viaDwg);
         checkRepeatsSource(source, viaDwg);
+#endif
     }
 }
 
@@ -1353,10 +1396,12 @@ TEST_CASE("the background of an attribute's MTEXT keeps its true colour",
         EditableDrawing reopened;
         REQUIRE(lc::test::importDrawing(reopened.m_graphic, untouched, to.m_format));
         checkBackground(save(bench, reopened, name + "_again", to));
+#ifdef DWGSUPPORT
         // A DWG is saved all the same; what it holds of the background is
         // not this case's.
         const Target dwg = target("dwg2018");
         CHECK(shownAttribute(save(bench, drawing, name, dwg), dwg).m_multiLine);
+#endif
 
         // The background is no part of the text: an edit leaves it alone.
         drawing.edit(only<RS_MText>(drawing, RS2::EntityMText), [](RS_MText& text) { text.setText("changed"); });
@@ -1397,6 +1442,7 @@ TEST_CASE("an untouched attribute at 75 and 150 degrees is not taken for edited"
     }
 }
 
+#ifdef DWGSUPPORT
 TEST_CASE("a drawing with a multi-line attribute saves to DWG 2010 and 2013",
           "[attribute-export][attrib][filter][dwg][keep]") {
     const Bench bench("attr_dwg2010_2013");
@@ -1411,18 +1457,26 @@ TEST_CASE("a drawing with a multi-line attribute saves to DWG 2010 and 2013",
             EditableDrawing drawing;
             load(bench, preset.m_fixture, drawing, std::string(preset.m_name) + "_" + format + "_source");
             REQUIRE(attributeText(drawing)->rtti() == RS2::EntityMText);
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const auto out = save(bench, drawing, preset.m_name, target(format));
 
             // These formats have no MTEXT in an attribute: it comes back as a
             // text of one line, next to its block reference.
             EditableDrawing reopened;
+            if (!formatAvailable(format)) {
+                continue;
+            }
             REQUIRE(lc::test::importDrawing(reopened.m_graphic, out, target(format).m_format));
             CHECK(reopened.live<RS_Insert>(RS2::EntityInsert).size() == 1);
             CHECK(attributeText(reopened)->rtti() == RS2::EntityText);
         }
     }
 }
+#endif
 
+#ifdef DWGSUPPORT
 TEST_CASE("an attribute keeps its text style name through DWG 2000",
           "[attribute-export][attrib][filter][dwg][keep]") {
     const Bench bench("attr_style_dwg2000");
@@ -1518,6 +1572,7 @@ TEST_CASE("every kind of text keeps its text style in a DWG",
         CHECK(textsInStyle(reopened) == 4);
     }
 }
+#endif
 
 TEST_CASE("an untouched attribute keeps the value another program stored",
           "[attribute-export][attrib][filter][dxf][plain-value]") {
@@ -1724,6 +1779,7 @@ TEST_CASE("a rotated attribute read from DXF keeps its angle in the formats of 2
         REQUIRE(lc::test::importDrawing(fromDxf.m_graphic, dxf, RS2::FormatDXFRW2018));
         CHECK(only<RS_MText>(fromDxf, RS2::EntityMText)->getAngle() == Catch::Approx(angle).margin(1e-9));
 
+#ifdef DWGSUPPORT
         const auto out = save(bench, drawing, variant.m_name, target("dwg2018"));
         EditableDrawing reopened;
         REQUIRE(lc::test::importDrawing(reopened.m_graphic, out, RS2::FormatDWG2018));
@@ -1743,6 +1799,7 @@ TEST_CASE("a rotated attribute read from DXF keeps its angle in the formats of 2
         }
         CHECK(std::atan2(mtext.secPoint.y, mtext.secPoint.x) == Catch::Approx(angle).margin(1e-9));
         CHECK(mtext.m_r2018IsNotAnnotative);
+#endif
 
         // Rotated in the drawing, the text has one direction, the new one,
         // whichever way its file had the old one.
@@ -1759,6 +1816,9 @@ TEST_CASE("a rotated attribute read from DXF keeps its angle in the formats of 2
         CHECK(sameNumbers({1.0 + 9.0 * std::sin(1.0), 4.0 - 9.0 * std::cos(1.0), 1.0, 4.0}, ownPlace(turnedRecord)));
         CHECK(sameNumbers({1.0 * 180.0 / M_PI}, ownNumbers(turnedRecord, {50})));
         for (const char* format : {"dxf2018", "dwg2018"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             const auto file = to.m_dxf ? turnedDxf
@@ -1839,6 +1899,9 @@ TEST_CASE("a standalone MTEXT keeps a rotation made in the drawing",
     };
     for (const Row& row : rows) {
         for (const char* format : {"dxf2018", "dxf2007", "dxf2000", "dwg2018", "dwg2000"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(row.m_name, to.m_name);
             EditableDrawing drawing;
@@ -1879,6 +1942,7 @@ TEST_CASE("a standalone MTEXT keeps a rotation made in the drawing",
                     CHECK(axis == row.m_sameAxis);
                 }
             }
+#ifdef DWGSUPPORT
             else {
                 DwgContent written;
                 readDwg(out, written);
@@ -1893,6 +1957,7 @@ TEST_CASE("a standalone MTEXT keeps a rotation made in the drawing",
                     CHECK(std::vector<double>{axis.x, axis.y, axis.z} == row.m_sameAxis);
                 }
             }
+#endif
 
             EditableDrawing reopened;
             REQUIRE(lc::test::importDrawing(reopened.m_graphic, out, to.m_format));
@@ -1965,6 +2030,7 @@ TEST_CASE("a hidden attribute is saved hidden the way its file had it",
                 CHECK(record.own(70) == std::vector<std::string>{flags});
                 return;
             }
+#ifdef DWGSUPPORT
             DwgContent content;
             readDwg(file, content);
             REQUIRE(content.m_inserts.size() == 1);
@@ -1978,6 +2044,7 @@ TEST_CASE("a hidden attribute is saved hidden the way its file had it",
                 }
             }
             CHECK(found == 1);
+#endif
         };
 
         for (const Target& to : kTargets) {
@@ -1986,6 +2053,7 @@ TEST_CASE("a hidden attribute is saved hidden the way its file had it",
             if (to.m_dxf) {
                 checkWrittenDxf(out);
             }
+#ifdef DWGSUPPORT
             else {
                 // A text of one line keeps what it has of its attribute
                 // under the private names, as a multi-line text does.
@@ -1993,6 +2061,7 @@ TEST_CASE("a hidden attribute is saved hidden the way its file had it",
                 readDwg(out, content);
                 checkNoPrivateApplication(content);
             }
+#endif
             for (const Row& row : rows) {
                 checkSaved(out, to, row.m_tag, row.m_invisible, row.m_flags);
             }
@@ -2005,6 +2074,9 @@ TEST_CASE("a hidden attribute is saved hidden the way its file had it",
         // record: its attribute has no flag for it.
         drawing.edit(textWithValue(drawing, "shown"), [](RS_Text& text) { text.setVisible(false); });
         for (const char* format : {"dxf2018", "dxf2007", "dwg2018", "dwg2000"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             const auto out = save(bench, drawing, "hidden_since", to);
@@ -2052,6 +2124,7 @@ TEST_CASE("a hidden attribute is saved hidden the way its file had it",
                     CHECK(record.own(60) == (expectInvisible ? invisible : none));
                     CHECK(record.own(70) == std::vector<std::string>{variant.m_flags});
                 }
+#ifdef DWGSUPPORT
                 else {
                     DwgContent content;
                     readDwg(out, content);
@@ -2062,6 +2135,7 @@ TEST_CASE("a hidden attribute is saved hidden the way its file had it",
                         CHECK(onlyEmbeddedMText(content).visible == !mtextInvisible);
                     }
                 }
+#endif
                 EditableDrawing reopened;
                 REQUIRE(lc::test::importDrawing(reopened.m_graphic, out, to.m_format));
                 CHECK_FALSE(attributeText(reopened)->getFlag(RS2::FlagVisible));
@@ -2086,6 +2160,9 @@ TEST_CASE("the single-line and the standalone fixture open as the texts they des
 
         for (const char* format : {"dxf2018", "dxf2007"}) {
             CAPTURE(format);
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const auto out = save(bench, drawing, "single_line", target(format));
             checkWrittenDxf(out);
             const DxfRecord record = onlyRecord(out, "ATTRIB");
@@ -2158,6 +2235,9 @@ TEST_CASE("the MTEXT of an attribute keeps line-spacing style 2 and never stores
         CHECK(only<RS_MText>(drawing, RS2::EntityMText)->getLineSpacingStyle() == row.m_style);
 
         for (const char* format : {"dxf2018", "dwg2018"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             const auto out = save(bench, drawing, row.m_name, to);
@@ -2168,6 +2248,7 @@ TEST_CASE("the MTEXT of an attribute keeps line-spacing style 2 and never stores
             if (to.m_dxf) {
                 checkWrittenDxf(out);
             }
+#ifdef DWGSUPPORT
             else {
                 // The value in the DWG itself: the drawing shows a 0 as it
                 // shows a 1.
@@ -2180,6 +2261,7 @@ TEST_CASE("the MTEXT of an attribute keeps line-spacing style 2 and never stores
                 REQUIRE(attribute->mtext != nullptr);
                 CHECK(std::to_string(attribute->mtext->linespacingStyle) == row.m_written);
             }
+#endif
             // The MTEXT in a DWG is read as the DXF of the drawing it opens as.
             const auto dxf =
                 to.m_dxf ? out : save(bench, reopened, std::string(row.m_name) + "_" + to.m_name, target("dxf2018"));
@@ -2602,6 +2684,9 @@ TEST_CASE("an attribute text without its block reference is written as text",
         load(bench, fixture, drawing, "multiline");
         drawing.erase(only<RS_Insert>(drawing, RS2::EntityInsert));
         for (const char* format : formats) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             const auto file = save(bench, drawing, "multiline_erased", to);
@@ -2650,6 +2735,9 @@ TEST_CASE("an attribute text without its block reference is written as text",
                 drawing, "plane");
         drawing.erase(only<RS_Insert>(drawing, RS2::EntityInsert));
         for (const char* format : {"dxf2018", "dxf2007"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             const auto file = save(bench, drawing, "plane_erased", to);
@@ -2689,6 +2777,7 @@ TEST_CASE("an attribute text without its block reference is written as text",
         };
         checkPlane(save(bench, drawing, "mtext_plane_erased", target("dxf2018")));
         checkPlane(save(bench, drawing, "mtext_plane_erased", target("dxf2007")));
+#ifdef DWGSUPPORT
         // A DWG has the same fields: the drawing opened from it is saved
         // with what they held.
         const auto dwg = save(bench, drawing, "mtext_plane_erased", target("dwg2018"));
@@ -2696,6 +2785,7 @@ TEST_CASE("an attribute text without its block reference is written as text",
         REQUIRE(lc::test::importDrawing(fromDwg.m_graphic, dwg, RS2::FormatDWG2018));
         CHECK(only<RS_MText>(fromDwg, RS2::EntityMText)->ownerLineage() == 0);
         checkPlane(save(bench, fromDwg, "mtext_plane_dwg2018", target("dxf2018")));
+#endif
     }
 
     // A DWG has the direction of an MTEXT as its x-axis and nothing else. The
@@ -2723,6 +2813,9 @@ TEST_CASE("an attribute text without its block reference is written as text",
             REQUIRE(only<RS_MText>(drawing, RS2::EntityMText)->getAngle() == Catch::Approx(M_PI / 2.0).margin(1e-9));
             drawing.erase(only<RS_Insert>(drawing, RS2::EntityInsert));
             for (const char* format : {"dwg2018", "dwg2000", "dxf2018", "dxf2007"}) {
+                if (!formatAvailable(format)) {
+                    continue;
+                }
                 const Target to = target(format);
                 CAPTURE(to.m_name);
                 const auto file = save(bench, drawing, name + "_erased", to);
@@ -2746,6 +2839,9 @@ TEST_CASE("an attribute text without its block reference is written as text",
             // the one of its file.
             drawing.edit(only<RS_MText>(drawing, RS2::EntityMText), [](RS_MText& text) { text.setAngle(1.0); });
             for (const char* format : {"dwg2018", "dwg2000", "dxf2018"}) {
+                if (!formatAvailable(format)) {
+                    continue;
+                }
                 const Target to = target(format);
                 CAPTURE(to.m_name);
                 const auto file = save(bench, drawing, name + "_again", to);
@@ -2985,6 +3081,7 @@ TEST_CASE("pasted attribute texts stay with the pasted block reference",
 // It goes back into a DWG 2018 next to a text that is as it was read, and no
 // save is refused over it: what stays behind is named in the export report.
 
+#ifdef DWGSUPPORT
 TEST_CASE("an untouched annotative attribute keeps its scale data in DWG 2018",
           "[attribute-export][attrib][filter][dxf][dwg][annotative]") {
     const Bench bench("attr_scale_untouched");
@@ -3000,6 +3097,9 @@ TEST_CASE("an untouched annotative attribute keeps its scale data in DWG 2018",
         source.write(file);
 
         for (const char* format : kScaleDataFormats) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             EditableDrawing drawing;
@@ -3087,6 +3187,9 @@ TEST_CASE("undoing the edit of an annotative attribute restores its scale data",
     REQUIRE(only<RS_MText>(drawing, RS2::EntityMText)->getText().toStdString() == "line 1\nline 2");
 
     for (const char* format : kScaleDataFormats) {
+        if (!formatAvailable(format)) {
+            continue;
+        }
         const Target to = target(format);
         CAPTURE(to.m_name);
         const Saved saved = saveWithReport(bench, drawing, "undone", to);
@@ -3149,6 +3252,9 @@ TEST_CASE("a column layout in the MTEXT of an attribute is saved with the untouc
     fixture.m_handles = true;
     for (const bool edited : {false, true}) {
         for (const char* format : kScaleDataFormats) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             const std::string name = edited ? "edited" : "untouched";
             CAPTURE(name, to.m_name);
@@ -3304,6 +3410,7 @@ TEST_CASE("the MTEXT of an attribute saved to DWG 2018 refers to records of the 
         CHECK(again->getLayer()->getName().compare(kAttributeLayer, Qt::CaseInsensitive) == 0);
     }
 }
+#endif
 
 // The attribute's own value. Next to its MTEXT it is not shown: AutoCAD
 // leaves it empty, and another program may have put a line there. A format
@@ -3367,6 +3474,9 @@ TEST_CASE("a multi-line attribute keeps its text in a format without the embedde
     // MTEXT, not a part of the text.
     SECTION("a value another program left there gives way to the text") {
         for (const char* format : {"dxf2007", "dwg2000", "dwg2013"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             EditableDrawing drawing;
@@ -3382,6 +3492,9 @@ TEST_CASE("a multi-line attribute keeps its text in a format without the embedde
         fixture.m_value = "first line";
         fixture.m_text = R"({\fArial;})";
         for (const char* format : {"dxf2007", "dwg2013"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             EditableDrawing drawing;
@@ -3398,6 +3511,9 @@ TEST_CASE("a multi-line attribute keeps its text in a format without the embedde
         AttributeDxf fixture;
         fixture.m_text = R"({\fArial;ABC}\PC:\\Plans\\x)";
         for (const char* format : {"dxf2007", "dwg2013"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             EditableDrawing drawing;
@@ -3416,6 +3532,9 @@ TEST_CASE("an untouched multi-line attribute keeps the value it came with next t
         AttributeDxf fixture = AttributeDxf::rich();
         fixture.m_value = value;
         for (const char* format : {"dxf2018", "dwg2018"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(name, to.m_name);
             EditableDrawing drawing;
@@ -3464,12 +3583,25 @@ TEST_CASE("the value of an edited multi-line attribute follows its text",
         fixture.m_value = stored;
         fixture.m_text = "old";
         for (const Row& row : rows) {
-            for (const char* format : {"dxf2000", "dxf2007", "dxf2018", "dwg2000", "dwg2013", "dwg2018"}) {
+            for (const char* format : {
+#ifdef DWGSUPPORT
+                     "dxf2000", "dxf2007", "dxf2018", "dwg2000", "dwg2013", "dwg2018"
+#else
+                     "dxf2000", "dxf2007", "dxf2018"
+#endif
+                 }) {
+                if (!formatAvailable(format)) {
+                    continue;
+                }
                 const Target to = target(format);
                 // The two formats of 2000 have a code page, and none has
                 // Greek: what they hold of the letter is the codec's matter.
                 if (std::string(row.m_name) == "greek"
-                    && (to.m_format == RS2::FormatDXFRW2000 || to.m_format == RS2::FormatDWG)) {
+                    && (to.m_format == RS2::FormatDXFRW2000
+#ifdef DWGSUPPORT
+                        || to.m_format == RS2::FormatDWG
+#endif
+                        )) {
                     continue;
                 }
                 const std::string name = prefix + row.m_name;
@@ -3523,6 +3655,7 @@ TEST_CASE("a stored attribute value that a DXF line cannot hold is not written t
     CHECK(attributeValueIn(direct, dxf) == "ABC DEF");
     CHECK(onlyRecord(direct, "ATTRIB").embedded(1) == std::vector<std::string>{"{\\fArial;ABC}\\PDEF"});
 
+#ifdef DWGSUPPORT
     // A DWG keeps the value as it is, and the drawing opened from that DWG
     // is saved to DXF like the one above.
     const Target dwg = target("dwg2018");
@@ -3532,6 +3665,7 @@ TEST_CASE("a stored attribute value that a DXF line cannot hold is not written t
     REQUIRE(lc::test::importDrawing(fromDwg.m_graphic, kept, RS2::FormatDWG2018));
     const auto viaDwg = save(bench, fromDwg, "unfit_dwg2018", dxf);
     CHECK(attributeValueIn(viaDwg, dxf) == "ABC DEF");
+#endif
 }
 
 TEST_CASE("a format without the MTEXT of an attribute is not refused over what the MTEXT holds",
@@ -3551,6 +3685,9 @@ TEST_CASE("a format without the MTEXT of an attribute is not refused over what t
     // no line of a DXF holds this one. A DXF before 2018 writes no MTEXT
     // for an attribute, so there is nothing to refuse.
     for (const char* format : {"dxf2007", "dxf2000"}) {
+        if (!formatAvailable(format)) {
+            continue;
+        }
         const Target to = target(format);
         CAPTURE(to.m_name);
         const auto out = save(bench, drawing, "unfit_content", to);
@@ -3577,7 +3714,9 @@ TEST_CASE("a stored MTEXT content that a DXF line cannot hold is not written to 
         {"carriage_return", "one^Mtwo", "one\rtwo"},
     };
     const Target dxf = target("dxf2018");
+#ifdef DWGSUPPORT
     const Target dwg = target("dwg2018");
+#endif
     for (const Row& row : rows) {
         const std::string name = row.m_name;
         CAPTURE(name);
@@ -3597,6 +3736,7 @@ TEST_CASE("a stored MTEXT content that a DXF line cannot hold is not written to 
         checkWrittenDxf(direct);
         CHECK(onlyRecord(direct, "ATTRIB").embedded(1) == inDxf);
 
+#ifdef DWGSUPPORT
         // A DWG keeps the content as it is, and the drawing opened from that
         // DWG is saved to DXF like the one above, also when the text was
         // only moved, which leaves its content alone.
@@ -3620,6 +3760,7 @@ TEST_CASE("a stored MTEXT content that a DXF line cannot hold is not written to 
         DwgContent contentAgain;
         readDwg(again, contentAgain);
         CHECK(onlyEmbeddedMText(contentAgain).text == row.m_inDwg);
+#endif
     }
 }
 
@@ -3647,6 +3788,9 @@ TEST_CASE("a multi-line attribute keeps its MTEXT in the formats of 2018 whateve
         AttributeDxf fixture;
         fixture.m_typeGroups = variant.m_typeGroups;
         for (const char* format : {"dwg2018", "dxf2018"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(variant.m_name, to.m_name);
             EditableDrawing drawing;
@@ -3665,11 +3809,13 @@ TEST_CASE("a multi-line attribute keeps its MTEXT in the formats of 2018 whateve
                 // Of the attribute itself: the text generation, then the type.
                 CHECK(onlyRecord(out, "ATTRIB").own(71) == std::vector<std::string>{"0", "2"});
             }
+#ifdef DWGSUPPORT
             else {
                 DwgContent content;
                 readDwg(out, content);
                 CHECK(onlyDwgAttribute(content).m_attributeType == 2);
             }
+#endif
         }
     }
 }
@@ -3703,6 +3849,9 @@ TEST_CASE("a justified single-line attribute does not move when it is saved",
     };
 
     for (const char* format : {"dxf2018", "dxf2007", "dwg2013"}) {
+        if (!formatAvailable(format)) {
+            continue;
+        }
         const Target to = target(format);
         auto drawing = std::make_unique<EditableDrawing>();
         loadDxf(bench, source, *drawing, std::string(to.m_name) + "_source");
@@ -3781,6 +3930,9 @@ TEST_CASE("an attribute keeps its own width factor and text generation flags",
         AttributeDxf fixture;
         fixture.m_textExtra = "41\n0.8\n71\n2\n";
         for (const char* format : {"dxf2018", "dxf2007", "dwg2018", "dwg2013"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             EditableDrawing drawing;
@@ -3796,12 +3948,14 @@ TEST_CASE("an attribute keeps its own width factor and text generation flags",
                 REQUIRE(generation.size() == (to.m_embedsMText ? 2u : 1u));
                 CHECK(generation.front() == "2");
             }
+#ifdef DWGSUPPORT
             else {
                 DwgContent content;
                 readDwg(out, content);
                 CHECK(onlyDwgAttribute(content).widthscale == 0.8);
                 CHECK(onlyDwgAttribute(content).textgen == 2);
             }
+#endif
         }
     }
 
@@ -3830,6 +3984,9 @@ TEST_CASE("an attribute keeps its own width factor and text generation flags",
             AttributeDxf fixture = plainAttributeDxf("FLAGS");
             fixture.m_textExtra = std::string("71\n") + row.m_stored + "\n";
             for (const char* format : {"dxf2007", "dxf2018", "dwg2013"}) {
+                if (!formatAvailable(format)) {
+                    continue;
+                }
                 const Target to = target(format);
                 CAPTURE(row.m_name, to.m_name);
                 EditableDrawing drawing;
@@ -3844,11 +4001,13 @@ TEST_CASE("an attribute keeps its own width factor and text generation flags",
                     checkWrittenDxf(out);
                     CHECK(onlyRecord(out, "ATTRIB").own(71) == std::vector<std::string>{std::to_string(row.m_written)});
                 }
+#ifdef DWGSUPPORT
                 else {
                     DwgContent content;
                     readDwg(out, content);
                     CHECK(onlyDwgAttribute(content).textgen == row.m_written);
                 }
+#endif
             }
         }
     }
@@ -3926,6 +4085,7 @@ TEST_CASE("the first point of a single-line attribute with nothing to draw stays
     REQUIRE(lc::test::importDrawing(reopened.m_graphic, direct, dxf.m_format));
     checkPlaces(reopened);
 
+#ifdef DWGSUPPORT
     // The same through a DWG, whose content is read as the DXF that the
     // drawing it opens as is saved to.
     const Target dwg = target("dwg2013");
@@ -3936,6 +4096,7 @@ TEST_CASE("the first point of a single-line attribute with nothing to draw stays
     const auto again = save(bench, fromDwg, "untouched_dwg2013", dxf);
     checkWrittenDxf(again);
     checkRecords(again);
+#endif
 }
 
 // The attribute itself is a text of one line: its value, which a format
@@ -3968,6 +4129,9 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
         drawing.edit(only<RS_MText>(drawing, RS2::EntityMText), [](RS_MText& text) { text.setText("ABD"); });
         std::filesystem::path saved2018;
         for (const char* format : {"dxf2018", "dxf2007"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             const auto out = save(bench, drawing, "text", to);
@@ -4015,6 +4179,9 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
         });
         REQUIRE(moved->getInsertionPoint().distanceTo(RS_Vector(7.0, 8.0)) < 1e-12);
         for (const char* format : {"dxf2018", "dxf2007", "dwg2013"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             const auto out = save(bench, drawing, "right_middle", to);
@@ -4075,7 +4242,9 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
             {"caret", "a^Jb", "a^ Jb", "a^Jb"},
         };
         const Target dxf = target("dxf2007");
+#ifdef DWGSUPPORT
         const Target dwg = target("dwg2013");
+#endif
         for (const Row& row : rows) {
             const std::string name = std::string("coded_") + row.m_name;
             CAPTURE(name);
@@ -4091,10 +4260,15 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
                     const std::vector<double> place = ownPlace(onlyRecord(file, "ATTRIB"));
                     return RS_Vector(place[0], place[1]);
                 }
+#ifdef DWGSUPPORT
                 DwgContent content;
                 readDwg(file, content);
                 const DRW_Coord& point = onlyDwgAttribute(content).basePoint;
                 return RS_Vector(point.x, point.y);
+#else
+                FAIL("DWG attribute reads need DWG support");
+                return RS_Vector(false);
+#endif
             };
             // The text a file opens with has the value, ends at (1,4) and
             // starts where the file says; saved from there, the file says
@@ -4122,6 +4296,7 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
             CHECK(first.x < 1.0);
             checkShown(inDxf, dxf, first);
 
+#ifdef DWGSUPPORT
             const auto inDwg = save(bench, drawing, name, dwg);
             CHECK(attributeValueIn(inDwg, dwg) == row.m_shown);
             CHECK(firstPoint(inDwg, dwg).distanceTo(first) < 1e-6);
@@ -4129,6 +4304,7 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
             if (std::string(row.m_shown).find('^') == std::string::npos) {
                 checkShown(inDwg, dwg, first);
             }
+#endif
         }
     }
 
@@ -4163,6 +4339,7 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
         CHECK(sameNumbers({7.0, 4.0}, {place[2], place[3]}));
         CHECK(start.distanceTo(RS_Vector(place[0], place[1])) < 1e-6);
 
+#ifdef DWGSUPPORT
         const Target dwg = target("dwg2018");
         const auto inDwg = save(bench, drawing, "stored", dwg);
         DwgContent content;
@@ -4171,6 +4348,7 @@ TEST_CASE("an edited multi-line attribute gets its own points and justification 
         CHECK(attribute.text == value);
         CAPTURE(attribute.basePoint.x, attribute.basePoint.y);
         CHECK(start.distanceTo(RS_Vector(attribute.basePoint.x, attribute.basePoint.y)) < 1e-6);
+#endif
     }
 }
 
@@ -4195,6 +4373,7 @@ TEST_CASE("an untouched multi-line attribute keeps its first point while its rec
         CHECK(ownPlace(onlyRecord(direct, "ATTRIB")) == points);
         CHECK(onlyRecord(direct, "ATTRIB").own(74) == std::vector<std::string>{"3"});
 
+#ifdef DWGSUPPORT
         // The same through a DWG, which is read here as the DXF that the
         // drawing it opens as is saved to.
         const auto dwg = save(bench, drawing, "untouched", target("dwg2018"));
@@ -4203,6 +4382,7 @@ TEST_CASE("an untouched multi-line attribute keeps its first point while its rec
         const auto viaDwg = save(bench, fromDwg, "untouched_dwg2018", target("dxf2018"));
         CHECK(ownPlace(onlyRecord(viaDwg, "ATTRIB")) == points);
         CHECK(onlyRecord(viaDwg, "ATTRIB").own(74) == std::vector<std::string>{"3"});
+#endif
 
         // A format without the MTEXT gets the text as the value, which is
         // not the empty value the first point was read with. Worked out, the
@@ -4227,10 +4407,12 @@ TEST_CASE("an untouched multi-line attribute keeps its first point while its rec
             EditableDrawing drawing;
             load(bench, offsetFirstPointDxf(), drawing, "kept_source");
             CHECK(firstPoint(save(bench, drawing, "kept", target("dxf2018"))) == kept);
+#ifdef DWGSUPPORT
             const auto dwg = save(bench, drawing, "kept", target("dwg2018"));
             EditableDrawing fromDwg;
             REQUIRE(lc::test::importDrawing(fromDwg.m_graphic, dwg, RS2::FormatDWG2018));
             CHECK(firstPoint(save(bench, fromDwg, "kept_dwg2018", target("dxf2018"))) == kept);
+#endif
             // The value changes with the format, and the point with it.
             CHECK(sameNumbers(workedOut, firstPoint(save(bench, drawing, "kept", target("dxf2007")))));
 
@@ -4270,6 +4452,9 @@ TEST_CASE("an untouched multi-line attribute keeps its first point while its rec
         fixture.m_verticalJustification = "0";
         fixture.m_typeGroups = "71\n2\n72\n0\n11\n1\n21\n4\n31\n0\n";
         for (const char* format : {"dxf2018", "dxf2007"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             EditableDrawing drawing;
@@ -4317,6 +4502,9 @@ TEST_CASE("the points of an extruded multi-line attribute stay in its own coordi
     };
     for (const Variant& variant : variants) {
         for (const char* format : {"dxf2018", "dxf2007"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(variant.m_name, to.m_name);
             EditableDrawing drawing;
@@ -4390,6 +4578,9 @@ TEST_CASE("the first point of a multi-line attribute with nothing to draw stays 
         fixture.m_attachment = kind.m_attachment;
         for (const bool emptied : {false, true}) {
             for (const char* format : {"dxf2018", "dxf2007"}) {
+                if (!formatAvailable(format)) {
+                    continue;
+                }
                 const Target to = target(format);
                 const std::string name = std::string(kind.m_name) + (emptied ? "_emptied" : "_untouched");
                 CAPTURE(name, to.m_name);
@@ -4450,6 +4641,9 @@ TEST_CASE("the content and the attachment point of a multi-line attribute are sa
         };
         for (const Variant& variant : variants) {
             for (const char* format : {"dxf2018", "dwg2018"}) {
+                if (!formatAvailable(format)) {
+                    continue;
+                }
                 const Target to = target(format);
                 CAPTURE(variant.m_name, to.m_name);
                 EditableDrawing drawing;
@@ -4484,6 +4678,9 @@ TEST_CASE("the content and the attachment point of a multi-line attribute are sa
         };
         for (const Variant& variant : variants) {
             for (const char* format : {"dxf2018", "dwg2018"}) {
+                if (!formatAvailable(format)) {
+                    continue;
+                }
                 const Target to = target(format);
                 CAPTURE(variant.m_name, to.m_name);
                 EditableDrawing drawing;
@@ -4540,6 +4737,7 @@ TEST_CASE("a right-to-left attribute is noted once in its record",
                 checkWrittenDxf(out);
                 CHECK(rightToLeftNotes(onlyRecord(out, "ATTRIB")) == 1);
             }
+#ifdef DWGSUPPORT
             else {
                 DwgContent content;
                 readDwg(out, content);
@@ -4549,6 +4747,7 @@ TEST_CASE("a right-to-left attribute is noted once in its record",
                 CHECK(handleNamed(content.m_applications, "LibreCad") != 0);
                 checkNoPrivateApplication(content);
             }
+#endif
             if (!to.m_embedsMText) {
                 continue;   // a text of one line has no direction
             }
@@ -4575,6 +4774,9 @@ TEST_CASE("a right-to-left attribute is noted once in its record",
             return values;
         };
         for (const char* format : {"dxf2018", "dxf2007", "dwg2018"}) {
+            if (!formatAvailable(format)) {
+                continue;
+            }
             const Target to = target(format);
             CAPTURE(to.m_name);
             EditableDrawing drawing;
@@ -4611,11 +4813,13 @@ TEST_CASE("a right-to-left attribute is noted once in its record",
                     CHECK(record.embedded(72) == std::vector<std::string>{"1"});
                 }
             }
+#ifdef DWGSUPPORT
             else {
                 DwgContent content;
                 readDwg(out, content);
                 CHECK(rightToLeftNotes(onlyDwgAttribute(content)) == 0);
             }
+#endif
         }
     }
 }
@@ -5122,11 +5326,13 @@ TEST_CASE("an attribute edited again after a save and a reopen is saved with the
                     CHECK(record.own(1) == std::vector<std::string>{"new text"});
                 }
             }
+#ifdef DWGSUPPORT
             else if (to.m_embedsMText) {
                 DwgContent content;
                 readDwg(again, content);
                 CHECK(rightToLeftNotes(onlyDwgAttribute(content)) == 0);
             }
+#endif
 
             EditableDrawing reopened;
             REQUIRE(lc::test::importDrawing(reopened.m_graphic, again, to.m_format));
@@ -5152,6 +5358,9 @@ TEST_CASE("a change of the line-spacing factor alone keeps exact line spacing",
           "[attribute-export][attrib][filter][dxf][dwg][keep]") {
     const Bench bench("attr_edit_spacing");
     for (const char* format : {"dxf2018", "dwg2018"}) {
+        if (!formatAvailable(format)) {
+            continue;
+        }
         const Target to = target(format);
         CAPTURE(to.m_name);
         EditableDrawing drawing;
@@ -5171,6 +5380,7 @@ TEST_CASE("a change of the line-spacing factor alone keeps exact line spacing",
             // not keep.
             CHECK(record.embedded(1) == std::vector<std::string>{"{\\fArial;ABC}\\PDEF"});
         }
+#ifdef DWGSUPPORT
         else {
             DwgContent content;
             readDwg(out, content);
@@ -5178,6 +5388,7 @@ TEST_CASE("a change of the line-spacing factor alone keeps exact line spacing",
             CHECK(mtext.linespacingStyle == 2);
             CHECK(mtext.interlin == Catch::Approx(1.25).margin(1e-12));
         }
+#endif
 
         EditableDrawing reopened;
         REQUIRE(lc::test::importDrawing(reopened.m_graphic, out, to.m_format));

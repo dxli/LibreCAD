@@ -832,7 +832,7 @@ void RS_FilterDXFRW::writeEntities() {
 #endif
   std::set<std::uint32_t> rawGeoPositionMarkerHandles;
   std::set<std::uint32_t> rawSectionObjectHandles;
-  if (m_dwgW == nullptr && m_graphic != nullptr) {
+  if (!writingDwg() && m_graphic != nullptr) {
     for (const auto &raw : m_graphic->dwgAdvancedMetadata().rawDxfEntities()) {
       if (!replaysInDxfExport(raw.m_version))
         continue;
@@ -854,6 +854,7 @@ void RS_FilterDXFRW::writeEntities() {
   // LIGHT entities have no RS_Entity representation. Re-emit their typed
   // metadata before LIGHTLIST OBJECTS so imported list references remain
   // resolvable in DWG output.
+  #ifdef DWGSUPPORT
   if (m_dwgW != nullptr && m_dwgW->getVersion() >= DRW::AC1021 &&
       m_graphic != nullptr) {
     for (const auto &record : m_graphic->dwgAdvancedMetadata().lights()) {
@@ -868,6 +869,7 @@ void RS_FilterDXFRW::writeEntities() {
           [&light, this] { return m_dwgW->writeLight(&light); });
     }
   }
+  #endif
 
   // NAVISWORKSMODEL has no LibreCAD geometry counterpart. Keep it on the
   // metadata shelf and re-emit the typed entity with its source references.
@@ -879,7 +881,8 @@ void RS_FilterDXFRW::writeEntities() {
           record.handle == 0)
         continue;
       DRW_NavisworksModel model = navisworksModelFromMetadata(record);
-      if (m_dwgW != nullptr) {
+#ifdef DWGSUPPORT
+      if (writingDwg()) {
         std::vector<PendingOptionalDrop> optionalDrops;
         model.definitionHandle = remapDwgObjectReference(
             record.definitionHandle, "NAVISWORKSMODEL definition",
@@ -892,7 +895,9 @@ void RS_FilterDXFRW::writeEntities() {
                   DwgWriteSourceKind::Entity, record.handle, model.handle,
                   optionalDrops, m_dwgW->getVersion(), "DWG ENTITIES");
             });
-      } else if (m_dxfW != nullptr && m_dxfW->getVersion() >= DRW::AC1015) {
+      } else
+#endif
+      if (m_dxfW != nullptr && m_dxfW->getVersion() >= DRW::AC1015) {
         if (model.parentHandle == DRW::DwgModelSpaceBlockRecordHandle)
           model.parentHandle = DRW::NoHandle;
         model.definitionHandle = m_dxfW->remapHandle(model.definitionHandle);
@@ -906,7 +911,7 @@ void RS_FilterDXFRW::writeEntities() {
   // them. DXF-only: the DWG writer has its own object/entity
   // path. Records live on the graphic, shared across read/write filter
   // instances.
-  if (!m_dwgW && m_graphic != nullptr) {
+  if (!writingDwg() && m_graphic != nullptr) {
     for (const DRW_RawDxfObject &rawEntity :
          m_graphic->dwgAdvancedMetadata().rawDxfEntities()) {
       if (!replaysInDxfExport(rawEntity.m_version))
@@ -1024,7 +1029,8 @@ void RS_FilterDXFRW::writeEntities() {
           LC_DwgAdvancedMetadata::ReplayState::ReplayAllowed)
         continue;
       DRW_Camera camera;
-      if (m_dwgW != nullptr) {
+#ifdef DWGSUPPORT
+      if (writingDwg()) {
         const DwgWriteReferenceStatus viewStatus =
             resolveDwgWriteTableRecordHandle(record.viewHandle,
                                              m_dwgWriteViewHandleRemap,
@@ -1060,7 +1066,9 @@ void RS_FilterDXFRW::writeEntities() {
                   5};
               return recordDwgWriteReferenceReceipt(receipt);
             });
-      } else if (m_dxfW != nullptr) {
+      } else
+#endif
+      if (m_dxfW != nullptr) {
         // dxfRW::writeCamera() leaves CAMERA out below AC1015 and counts
         // it, the same as every other version-gated writer; it does not
         // need this filter's own gate ahead of it.
@@ -1102,7 +1110,8 @@ void RS_FilterDXFRW::writeEntities() {
         marker.mtext = std::make_unique<DRW_MText>(*record.embeddedMText);
       marker.extData = record.extData;
 
-      if (m_dwgW != nullptr) {
+#ifdef DWGSUPPORT
+      if (writingDwg()) {
         if (m_dwgW->getVersion() < DRW::AC1027) {
           m_writeFailed = true;
           continue;
@@ -1121,7 +1130,9 @@ void RS_FilterDXFRW::writeEntities() {
             [&marker, this] {
               return m_dwgW->writeGeoPositionMarker(&marker);
             });
-      } else if (m_dxfW != nullptr) {
+      } else
+#endif
+      if (m_dxfW != nullptr) {
         // dxfRW::writeGeoPositionMarker() leaves the record out below
         // AC1027 and counts it; no need to fail the save ahead of it.
         marker.handle = record.handle;
@@ -1157,7 +1168,8 @@ void RS_FilterDXFRW::writeEntities() {
       }
 
       DRW_SectionObject section = sectionObjectFromMetadata(record);
-      if (m_dwgW != nullptr) {
+#ifdef DWGSUPPORT
+      if (writingDwg()) {
         if (m_dwgW->getVersion() < DRW::AC1021) {
           m_writeFailed = true;
           continue;
@@ -1174,7 +1186,9 @@ void RS_FilterDXFRW::writeEntities() {
                   DwgWriteSourceKind::Entity, record.handle, section.handle,
                   optionalDrops, m_dwgW->getVersion(), "DWG ENTITIES");
             });
-      } else if (m_dxfW != nullptr) {
+      } else
+#endif
+      if (m_dxfW != nullptr) {
         // dxfRW::writeSectionObject() leaves the record out below AC1021
         // and counts it; no need to fail the save ahead of it.
         section.handle = record.handle;

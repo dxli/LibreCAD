@@ -565,10 +565,13 @@ TEST_CASE("wide polylines keep imported XDATA through repeated DXF and DWG saves
         Format{RS2::FormatDXFRW12, "dxf-r12"}, Format{RS2::FormatDXFRW14, "dxf-r14"},
         Format{RS2::FormatDXFRW2000, "dxf-2000"}, Format{RS2::FormatDXFRW2004, "dxf-2004"},
         Format{RS2::FormatDXFRW, "dxf-2007"}, Format{RS2::FormatDXFRW2010, "dxf-2010"},
-        Format{RS2::FormatDXFRW2013, "dxf-2013"}, Format{RS2::FormatDXFRW2018, "dxf-2018"},
-        Format{RS2::FormatDWG, "dwg-2000"}, Format{RS2::FormatDWG2004, "dwg-2004"},
+        Format{RS2::FormatDXFRW2013, "dxf-2013"}, Format{RS2::FormatDXFRW2018, "dxf-2018"}
+#ifdef DWGSUPPORT
+        , Format{RS2::FormatDWG, "dwg-2000"}, Format{RS2::FormatDWG2004, "dwg-2004"},
         Format{RS2::FormatDWG2007, "dwg-2007"}, Format{RS2::FormatDWG2010, "dwg-2010"},
-        Format{RS2::FormatDWG2013, "dwg-2013"}, Format{RS2::FormatDWG2018, "dwg-2018"});
+        Format{RS2::FormatDWG2013, "dwg-2013"}, Format{RS2::FormatDWG2018, "dwg-2018"}
+#endif
+        );
     CAPTURE(lightweight, oldMarker, format.m_name);
     const bool dwg = std::string(format.m_name).rfind("dwg-", 0) == 0;
     std::string extData =

@@ -181,6 +181,7 @@ mlineStyleFromMetadata(const LC_DwgAdvancedMetadata::MLineStyleRecord &record) {
 } // namespace
 
 void RS_FilterDXFRW::writeObjects() {
+#ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!validateDwgDataStorageAdmissionSummary(
             /*requireClassAdmission=*/true)) {
@@ -210,6 +211,7 @@ void RS_FilterDXFRW::writeObjects() {
     DwgObjectWriter(*this).write();
     return;
   }
+#endif
   /* PLOTSETTINGS */
   const auto &metadata = m_graphic->dwgAdvancedMetadata();
   LC_PlotSettings *gps = m_graphic->getPlotSettings();
@@ -427,6 +429,7 @@ void RS_FilterDXFRW::writeObjects() {
   }
 }
 
+#ifdef DWGSUPPORT
 bool RS_FilterDXFRW::DwgObjectWriter::prepareNativeObjects() {
   std::size_t nativePlotSettingsCount =
       metadata.plotSettings().empty() ? 1u : 0u;
@@ -1761,3 +1764,4 @@ void RS_FilterDXFRW::DwgObjectWriter::writeFixedObjects() {
     }
   }
 }
+#endif // DWGSUPPORT

@@ -244,18 +244,29 @@ TEST_CASE("A hatch with a -Z normal is mirrored to world coordinates",
 
     RS_Graphic graphic;
     REQUIRE(lc::test::importDrawing(graphic, file, RS2::FormatDXFRW));
+#ifdef DWGSUPPORT
     for (const bool dwg : {false, true}) {
+#else
+    for (const bool dwg : {false}) {
+#endif
         CAPTURE(dwg);
         const auto saved = directory.file(dwg ? "saved.dwg" : "saved.dxf");
+#ifdef DWGSUPPORT
         REQUIRE(lc::test::exportDrawing(graphic, saved, dwg ? RS2::FormatDWG2018 : RS2::FormatDXFRW2018));
+#else
+        REQUIRE(lc::test::exportDrawing(graphic, saved, RS2::FormatDXFRW2018));
+#endif
 
         // Read the native OCS values directly. Matching errors on import and
         // export would be invisible in a LibreCAD-only round trip.
         HatchCapture cap;
+#ifdef DWGSUPPORT
         if (dwg) {
             dwgR reader(saved.string().c_str());
             REQUIRE(reader.read(&cap, true));
-        } else {
+        } else
+#endif
+        {
             dxfRW reader(saved.string().c_str());
             REQUIRE(reader.read(&cap, true));
         }
@@ -268,7 +279,11 @@ TEST_CASE("A hatch with a -Z normal is mirrored to world coordinates",
         CHECK(line.angle == Catch::Approx(row.line * kPi / 180.).margin(1e-9));
         CHECK(std::hypot(line.offsetX, line.offsetY) > 0.);
         CHECK(std::abs(line.offsetX * std::cos(line.angle) + line.offsetY * std::sin(line.angle)) < 1e-9);
+#ifdef DWGSUPPORT
         checkHatch(saved, dwg ? RS2::FormatDWG : RS2::FormatDXFRW);
+#else
+        checkHatch(saved, RS2::FormatDXFRW);
+#endif
     }
 }
 
@@ -370,6 +385,7 @@ TEST_CASE("libdxfrw reads and writes DXF 52 and 53 in degrees",
     }
 }
 
+#ifdef DWGSUPPORT
 // NOLINTNEXTLINE(readability-identifier-naming)
 TEST_CASE("DWG hatch angles stay radians",
           "[lc-hatchfix][dxf-hatch]") {
@@ -393,6 +409,7 @@ TEST_CASE("DWG hatch angles stay radians",
               == Catch::Approx(kPi / 2).margin(1e-12));
     }
 }
+#endif
 
 namespace {
 
@@ -776,6 +793,7 @@ TEST_CASE("Hatch ellipse from 4 to 364 degrees covers a full turn", "[lc-hatchfi
     CHECK(soleHatchArea(file, graphic) == Catch::Approx(kPi * 50. * 25.).epsilon(1e-3));
 }
 
+#ifdef DWGSUPPORT
 // NOLINTNEXTLINE(readability-identifier-naming)
 TEST_CASE("DWG hatch sectors retain the ellipse and its world quadrant", "[lc-hatchfix][dxf-hatch][dwg]") {
     lc::test::QuietLog quiet;
@@ -834,6 +852,7 @@ TEST_CASE("DWG hatch sectors retain the ellipse and its world quadrant", "[lc-ha
     REQUIRE(lc::test::importDrawing(reopened, saved, RS2::FormatDWG));
     checkSector(reopened);
 }
+#endif
 
 // NOLINTNEXTLINE(readability-identifier-naming)
 TEST_CASE("A hatch bounded by a full rotated ellipse is written as 0 to 360",

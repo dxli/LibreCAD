@@ -1483,6 +1483,8 @@ RS2::FormatType RS_FilterDXFRW::formatForDwgVersion(const DRW::Version version) 
   }
 }
 
+#endif // DWGSUPPORT
+
 QString RS_FilterDXFRW::exportReport() const {
   if (!m_layerNameError.isEmpty())
     return m_layerNameError;
@@ -1533,6 +1535,8 @@ RS2::FormatType RS_FilterDXFRW::formatForDxfVersion(const DRW::Version version) 
     return RS2::FormatDXFRW12;
   }
 }
+
+#ifdef DWGSUPPORT
 
 QString RS_FilterDXFRW::dwgExportAdmissionReport() const {
   const auto familyName = [](DwgExportAdmissionFamily family) {

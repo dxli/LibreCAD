@@ -849,6 +849,7 @@ void RS_FilterDXFRW::reconstructPolylineSidecars(
     }
   }
 
+  #ifdef DWGSUPPORT
   const auto writeDwgPolylineSidecar =
       [this](const RS_Entity *anchor, const auto &entries,
              DRW_Polyline &polyline, std::size_t expectedVertexListSize,
@@ -885,6 +886,7 @@ void RS_FilterDXFRW::reconstructPolylineSidecars(
         }
         return true;
       };
+  #endif
 
   for (auto &[meshId, entries] : meshGroups) {
     (void)meshId;
@@ -908,14 +910,17 @@ void RS_FilterDXFRW::reconstructPolylineSidecars(
     }
 
     const bool emitted =
-        m_dwgW != nullptr
+#ifdef DWGSUPPORT
+        writingDwg()
             ? writeDwgPolylineSidecar(anchor->entity, descriptor->members,
                                       polyline, descriptor->sourceVertexCount,
                                       anchor->mCount, anchor->nCount)
-            : m_dxfW != nullptr &&
+            :
+#endif
+              m_dxfW != nullptr &&
                   noteDxfWrite(m_dxfW->writePolyline(&polyline));
     if (!emitted) {
-      if (m_dwgW != nullptr)
+      if (writingDwg())
         return;
       continue;
     }
@@ -954,14 +959,17 @@ void RS_FilterDXFRW::reconstructPolylineSidecars(
     }
 
     const bool emitted =
-        m_dwgW != nullptr
+#ifdef DWGSUPPORT
+        writingDwg()
             ? writeDwgPolylineSidecar(anchor->entity, descriptor->members,
                                       polyline, descriptor->compoundVertexCount,
                                       anchor->vertexCount, anchor->faceCount)
-            : m_dxfW != nullptr &&
+            :
+#endif
+              m_dxfW != nullptr &&
                   noteDxfWrite(m_dxfW->writePolyline(&polyline));
     if (!emitted) {
-      if (m_dwgW != nullptr)
+      if (writingDwg())
         return;
       continue;
     }
@@ -1009,6 +1017,7 @@ void RS_FilterDXFRW::reconstructMLines(RS_EntityContainer *container,
     std::uint32_t styleSourceHandle = anchor->styleHandle;
     if (anchor->styleHandle != 0) {
       ml.styleHandle = styleSourceHandle;
+#ifdef DWGSUPPORT
     } else if (m_dwgW && m_graphic != nullptr) {
       const auto &metadata = m_graphic->dwgAdvancedMetadata();
       for (const auto &record : metadata.mlineStyles()) {
@@ -1023,9 +1032,11 @@ void RS_FilterDXFRW::reconstructMLines(RS_EntityContainer *container,
           break;
         }
       }
+#endif
     }
     std::uint32_t styleOutputHandle = styleSourceHandle;
-    if (m_dwgW != nullptr && styleSourceHandle != 0) {
+#ifdef DWGSUPPORT
+    if (writingDwg() && styleSourceHandle != 0) {
       const DwgWriteReferenceStatus status =
           resolveDwgWriteObjectHandle(styleSourceHandle, &styleOutputHandle);
       const bool resolved = status == DwgWriteReferenceStatus::Resolved ||
@@ -1036,6 +1047,7 @@ void RS_FilterDXFRW::reconstructMLines(RS_EntityContainer *container,
         continue;
       ml.styleHandle = styleOutputHandle;
     }
+#endif
     ml.scale = anchor->scale;
     ml.justification = static_cast<std::uint8_t>(anchor->justification);
     ml.openClosed = anchor->openClosed;
@@ -1063,6 +1075,7 @@ void RS_FilterDXFRW::reconstructMLines(RS_EntityContainer *container,
     }
 
     bool emitted = false;
+#ifdef DWGSUPPORT
     if (m_dwgW) {
       const auto identityCheckpoint = checkpointDwgWriteIdentity();
       const std::uint64_t transaction =
@@ -1109,7 +1122,9 @@ void RS_FilterDXFRW::reconstructMLines(RS_EntityContainer *container,
           emitted = true;
         }
       }
-    } else if (m_dxfW) {
+    } else
+#endif
+    if (m_dxfW) {
       // dxfRW::writeMLine() returns true for "left out" (MLINE has no R12
       // record) the same as for "written": that would mark the member
       // polylines consumed below and drop them, instead of falling back to
@@ -1119,7 +1134,7 @@ void RS_FilterDXFRW::reconstructMLines(RS_EntityContainer *container,
     }
 
     if (!emitted) {
-      if (m_dwgW != nullptr)
+      if (writingDwg())
         return;
       continue;
     }
@@ -1175,6 +1190,7 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       }
       drw->extData = std::move(filtered);
     };
+    #ifdef DWGSUPPORT
     const auto writeDwgTyped = [this, e](const auto &write) {
       if (m_dwgW == nullptr)
         return false;
@@ -1214,6 +1230,7 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       }
       return true;
     };
+    #endif
 
     if (meta->marker == kPointExtrusionMarker) {
       auto *source = static_cast<RS_Point *>(e);
@@ -1226,10 +1243,12 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       point.xAxisAngle = meta->pointXAxisAngle;
       emitNative(&point);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
               ? writeDwgTyped(
-                    [&point, this] { return m_dwgW->writePoint(&point); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writePoint(&point));
+                    [&point, this] { return m_dwgW->writePoint(&point); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writePoint(&point));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == k3DLineMarker) {
@@ -1249,10 +1268,13 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       // source RS_Line below and drop it, instead of falling back to
       // writing it as a plain LINE. Take that fallback here instead.
       const bool emitted =
+#ifdef DWGSUPPORT
           m_dwgW
               ? writeDwgTyped(
                     [&line, this] { return m_dwgW->write3DLine(&line); })
-              : m_dxfW != nullptr && m_dxfW->getVersion() >= DRW::AC1015 &&
+              :
+#endif
+              m_dxfW != nullptr && m_dxfW->getVersion() >= DRW::AC1015 &&
                     noteDxfWrite(m_dxfW->write3DLine(&line));
       if (emitted)
         consumed.insert(e);
@@ -1269,9 +1291,11 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       line.thickness = meta->thickness;
       emitNative(&line);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW ? writeDwgTyped(
-                       [&line, this] { return m_dwgW->writeLine(&line); })
-                 : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeLine(&line));
+                       [&line, this] { return m_dwgW->writeLine(&line); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeLine(&line));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == kCircleOcsMarker) {
@@ -1292,10 +1316,12 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       }
       emitNative(&circle);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
               ? writeDwgTyped(
-                    [&circle, this] { return m_dwgW->writeCircle(&circle); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeCircle(&circle));
+                    [&circle, this] { return m_dwgW->writeCircle(&circle); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeCircle(&circle));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == kArcOcsMarker) {
@@ -1325,9 +1351,11 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       }
       emitNative(&arc);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
-              ? writeDwgTyped([&arc, this] { return m_dwgW->writeArc(&arc); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeArc(&arc));
+              ? writeDwgTyped([&arc, this] { return m_dwgW->writeArc(&arc); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeArc(&arc));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == kRayMarker) {
@@ -1336,9 +1364,11 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       ray.secPoint = meta->coords[1];
       emitNative(&ray);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
-              ? writeDwgTyped([&ray, this] { return m_dwgW->writeRay(&ray); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeRay(&ray));
+              ? writeDwgTyped([&ray, this] { return m_dwgW->writeRay(&ray); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeRay(&ray));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == kXlineMarker) {
@@ -1347,10 +1377,12 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       xline.secPoint = meta->coords[1];
       emitNative(&xline);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
               ? writeDwgTyped(
-                    [&xline, this] { return m_dwgW->writeXline(&xline); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeXline(&xline));
+                    [&xline, this] { return m_dwgW->writeXline(&xline); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeXline(&xline));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == kTraceMarker) {
@@ -1362,10 +1394,12 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       trace.thickness = meta->thickness;
       emitNative(&trace);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
               ? writeDwgTyped(
-                    [&trace, this] { return m_dwgW->writeTrace(&trace); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeTrace(&trace));
+                    [&trace, this] { return m_dwgW->writeTrace(&trace); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeTrace(&trace));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == kSolidMarker) {
@@ -1377,10 +1411,12 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       solid.thickness = meta->thickness;
       emitNative(&solid);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
               ? writeDwgTyped(
-                    [&solid, this] { return m_dwgW->writeSolid(&solid); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeSolid(&solid));
+                    [&solid, this] { return m_dwgW->writeSolid(&solid); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->writeSolid(&solid));
       if (emitted)
         consumed.insert(e);
     } else if (meta->marker == k3dFaceMarker) {
@@ -1392,10 +1428,12 @@ void RS_FilterDXFRW::reconstructTypedConversions(
       face.invisibleflag = meta->flag;
       emitNative(&face);
       const bool emitted =
+          #ifdef DWGSUPPORT
           m_dwgW
               ? writeDwgTyped(
-                    [&face, this] { return m_dwgW->write3dface(&face); })
-              : m_dxfW != nullptr && noteDxfWrite(m_dxfW->write3dface(&face));
+                    [&face, this] { return m_dwgW->write3dface(&face); }) :
+          #endif
+          m_dxfW != nullptr && noteDxfWrite(m_dxfW->write3dface(&face));
       if (emitted)
         consumed.insert(e);
     }
@@ -1436,11 +1474,13 @@ void RS_FilterDXFRW::reconstructUnderlays(RS_EntityContainer *container,
       m_writeFailed = true;
       continue;
     }
+    #ifdef DWGSUPPORT
     if (m_dwgW != nullptr && m_dwgW->getVersion() <= DRW::AC1021 &&
         (!u.inverseClipBoundary.empty() || (u.flags & 0x10) != 0)) {
       m_writeFailed = true;
       continue;
     }
+    #endif
     getEntityAttributes(&u, e);
 
     if (!sidecar.hasOriginalClip && !sidecar.noClip) {
@@ -1482,6 +1522,7 @@ void RS_FilterDXFRW::reconstructUnderlays(RS_EntityContainer *container,
       u.clipBoundary.clear();
     }
 
+#ifdef DWGSUPPORT
     if (m_dwgW) {
       if (e->sourceHandle() == 0) {
         // A generated sidecar has no preallocated entity handle and therefore
@@ -1550,7 +1591,9 @@ void RS_FilterDXFRW::reconstructUnderlays(RS_EntityContainer *container,
           }
         }
       }
-    } else if (m_dxfW) {
+    } else
+#endif
+    if (m_dxfW) {
       noteDxfWrite(m_dxfW->writeUnderlay(&u));
       consumed.insert(e);
     }

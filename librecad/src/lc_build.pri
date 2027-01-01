@@ -8,7 +8,12 @@ LC_BUILD_DIR = ../../generated/$$LC_CONFIG
 LC_SHARED_DIR = $$LC_BUILD_DIR/librecad_lib
 GENERATED_DIR = $$LC_BUILD_DIR/$$TARGET
 
-DEFINES += DWGSUPPORT
+# DWG import and export stay on unless qmake is given DWGSUPPORT=false.
+isEmpty(DWGSUPPORT): DWGSUPPORT = true
+!contains(DWGSUPPORT, ^(true|false)$): error("DWGSUPPORT must be true or false")
+equals(DWGSUPPORT, true) {
+    DEFINES += DWGSUPPORT
+}
 DEFINES -= JWW_WRITE_SUPPORT
 
 LC_VERSION="2.2.2.6-alpha"

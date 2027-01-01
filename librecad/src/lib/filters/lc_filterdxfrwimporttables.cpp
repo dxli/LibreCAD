@@ -614,7 +614,18 @@ bool RS_FilterDXFRW::embedXref(RS_Block *block, const QString &xrefPath,
   xrefFilter.m_xrefStack = m_xrefStack; // propagate cycle guard
   const bool isDwg =
       resolved.endsWith(QStringLiteral(".dwg"), Qt::CaseInsensitive);
+#ifdef DWGSUPPORT
   const RS2::FormatType fmt = isDwg ? RS2::FormatDWG : RS2::FormatDXFRW;
+#else
+  if (isDwg) {
+    RS_DIALOGFACTORY->commandMessage(
+        QObject::tr("XREF load failed for block \"%1\": %2")
+            .arg(blockName, resolved));
+    m_xrefStack.erase(resolved);
+    return false;
+  }
+  const RS2::FormatType fmt = RS2::FormatDXFRW;
+#endif
   QByteArray xrefSnapshot;
   const bool ok = m_xrefSnapshotProvider
       ? m_xrefSnapshotProvider(resolved, xrefSnapshot) &&
@@ -805,7 +816,6 @@ void RS_FilterDXFRW::endBlock() {
   m_currentContainer = m_graphic;
 }
 
-#ifdef DWGSUPPORT
 LC_DimStyle *RS_FilterDXFRW::createDimStyle(const DRW_Dimstyle &s) {
   auto *result = new LC_DimStyle();
   QString name = QString::fromUtf8(s.name.c_str());
@@ -1365,4 +1375,4 @@ void RS_FilterDXFRW::applyParsedDimStyleExtData(
     }
   }
 }
-#endif
+

@@ -6,6 +6,8 @@
 
 using namespace LC_FilterDxfrwDetail;
 
+
+#ifdef DWGSUPPORT
 template <typename Object>
 void RS_FilterDXFRW::DwgObjectWriter::writeTypedObject(
     std::uint32_t sourceHandle, Object &object,
@@ -1077,3 +1079,4 @@ void RS_FilterDXFRW::DwgObjectWriter::writeDefinitions() {
                      nativePointCloudColorMapObjects);
   }
 }
+#endif // DWGSUPPORT

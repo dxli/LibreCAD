@@ -7,7 +7,7 @@ function(add_librecad_plugin name)
         target_sources(${name} PRIVATE plugin.rc)
     endif()
     target_include_directories(${name} PRIVATE "${PROJECT_SOURCE_DIR}/librecad/src/plugins")
-    target_compile_definitions(${name} PRIVATE DWGSUPPORT)
+    target_compile_definitions(${name} PRIVATE $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>)
     target_link_libraries(${name} PRIVATE Qt6::Core Qt6::Widgets)
     install(TARGETS ${name}
         BUNDLE DESTINATION ${LIBRECAD_PLUGIN_INSTALL_DIR}

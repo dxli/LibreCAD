@@ -48,6 +48,13 @@ if (NO_TIMESTAMP)
 	add_compile_definitions(NO_TIMESTAMP)
 endif ()
 
+option (DWGSUPPORT "Build LibreCAD with DWG import and export" ON)
+if (DWGSUPPORT)
+    message(STATUS "LibreCAD DWG support: enabled")
+else ()
+    message(STATUS "LibreCAD DWG support: disabled")
+endif ()
+
 if (MSVC)
     #    add_compile_options(/bigobj)
     #    add_compile_options(/Zi /MT /EHsc /Oy- /Ob0)
@@ -2463,7 +2470,7 @@ qt_add_library (librecad_lib STATIC
 # block pinned LC_VERSION a release behind the global one, so every object in
 # the target was compiled with both -D's and a -Wmacro-redefined warning.
 target_compile_definitions (librecad_lib PRIVATE
-                            DWGSUPPORT
+                            $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
                             LC_PLUGIN_INSTALL_DIR="${LC_PLUGIN_INSTALL_DIR}"
 )
 target_include_directories(librecad_lib PRIVATE
@@ -2497,7 +2504,7 @@ target_link_libraries(librecad_filter_compile_check PRIVATE
 )
 target_compile_features(librecad_filter_compile_check PRIVATE cxx_std_17)
 target_compile_definitions(librecad_filter_compile_check PRIVATE
-    DWGSUPPORT
+    $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
 )
 
 if (WIN32)
@@ -2584,7 +2591,7 @@ target_include_directories (librecad PRIVATE
                             ${SHARED_INCLUDES}
 )
 target_compile_definitions(librecad PRIVATE
-    DWGSUPPORT
+    $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
 )
 target_link_libraries (librecad PRIVATE
                        librecad_lib
@@ -2601,7 +2608,7 @@ target_include_directories(librecad_offset_worker PRIVATE ${SHARED_INCLUDES})
 target_compile_features(librecad_offset_worker PRIVATE cxx_std_17)
 target_link_libraries(librecad_offset_worker PRIVATE librecad_lib
     Qt6::Core Qt6::Widgets Qt6::Gui Qt6::PrintSupport Qt6::Svg Qt6::Network)
-target_compile_definitions(librecad_offset_worker PRIVATE DWGSUPPORT)
+target_compile_definitions(librecad_offset_worker PRIVATE $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>)
 if(WIN32)
     target_compile_definitions(librecad_offset_worker PRIVATE _USE_MATH_DEFINES)
 endif()
@@ -3248,7 +3255,7 @@ if (BUILD_TESTS)
     # Enable C++17 for the test target (matching LibreCAD's standard)
     target_compile_features (librecad_tests PRIVATE cxx_std_17)
     # compiling time defines
-    target_compile_definitions(librecad_tests PRIVATE BUILD_TESTS=1 DWGSUPPORT _USE_MATH_DEFINES LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata" LIBRECAD_TEST_TRANSLATION_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    target_compile_definitions(librecad_tests PRIVATE BUILD_TESTS=1 $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata" LIBRECAD_TEST_TRANSLATION_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 
     # GUI tests use the product's fixed sibling-helper resolution too. macOS
     # test executables are outside the application bundle; copy the real built
@@ -3277,7 +3284,7 @@ if (BUILD_TESTS)
         librecad_lib Catch2::Catch2WithMain Qt6::Widgets)
     target_compile_features(librecad_text_bidi_tests PRIVATE cxx_std_17)
     target_compile_definitions(librecad_text_bidi_tests PRIVATE
-        DWGSUPPORT _USE_MATH_DEFINES
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
     # Exercise the shared algorithm without a GUI application or font database.
@@ -3591,7 +3598,7 @@ if (BUILD_TESTS)
     endif ()
     target_compile_definitions(librecad_fast_tests PRIVATE
         BUILD_TESTS=1
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
@@ -3648,7 +3655,7 @@ if (BUILD_TESTS)
     endif ()
     target_compile_definitions(librecad_dwg_fast_tests PRIVATE
         BUILD_TESTS=1
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
@@ -3684,7 +3691,7 @@ if (BUILD_TESTS)
     endif ()
     target_compile_definitions(librecad_dwg_write_fast_tests PRIVATE
         BUILD_TESTS=1
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
@@ -3747,13 +3754,15 @@ if (BUILD_TESTS)
     endif ()
     target_compile_definitions(librecad_dxf_fast_tests PRIVATE
         BUILD_TESTS=1
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
     )
     add_dependencies(librecad_dxf_fast_tests librecad_offset_test_helper)
-    add_dependencies(librecad_dwg_fast_tests librecad_offset_test_helper)
+    if (DWGSUPPORT)
+        add_dependencies(librecad_dwg_fast_tests librecad_offset_test_helper)
+    endif ()
 
     # Compile the two initializers once for the focused tests. Include both
     # objects directly so the linker cannot skip an unreferenced listener.
@@ -3810,7 +3819,7 @@ if (BUILD_TESTS)
         endif ()
         target_compile_definitions(${target} PRIVATE
             BUILD_TESTS=1
-            DWGSUPPORT
+            $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
             _USE_MATH_DEFINES
             LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
             LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
@@ -4026,7 +4035,7 @@ if (BUILD_TESTS)
         librecad/src/lib/offset_worker/tests/lc_offsetworkerfaultfixture.cpp)
     target_include_directories(librecad_offset_worker_fault_fixture PRIVATE ${SHARED_INCLUDES})
     target_compile_features(librecad_offset_worker_fault_fixture PRIVATE cxx_std_17)
-    target_compile_definitions(librecad_offset_worker_fault_fixture PRIVATE DWGSUPPORT _USE_MATH_DEFINES)
+    target_compile_definitions(librecad_offset_worker_fault_fixture PRIVATE $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES)
     target_link_libraries(librecad_offset_worker_fault_fixture PRIVATE librecad_lib
         Qt6::Core Qt6::Widgets Qt6::Gui Qt6::PrintSupport Qt6::Svg Qt6::Network)
     if(APPLE)
@@ -4051,7 +4060,7 @@ if (BUILD_TESTS)
     target_include_directories(librecad_offset_worker_geometry_timeout_fixture PRIVATE ${SHARED_INCLUDES})
     target_compile_features(librecad_offset_worker_geometry_timeout_fixture PRIVATE cxx_std_17)
     target_compile_definitions(librecad_offset_worker_geometry_timeout_fixture PRIVATE
-        DWGSUPPORT _USE_MATH_DEFINES LC_OFFSET_WORKER_GEOMETRY_TIMEOUT_TEST_ONLY=1)
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES LC_OFFSET_WORKER_GEOMETRY_TIMEOUT_TEST_ONLY=1)
     target_link_libraries(librecad_offset_worker_geometry_timeout_fixture PRIVATE librecad_lib
         Qt6::Core Qt6::Widgets Qt6::Gui Qt6::PrintSupport Qt6::Svg Qt6::Network)
     set_target_properties(librecad_offset_worker_geometry_timeout_fixture PROPERTIES
@@ -4230,7 +4239,7 @@ if (BUILD_TESTS)
         librecad_lib Qt6::Core Qt6::Gui Qt6::Network Qt6::PrintSupport Qt6::Svg Qt6::Widgets)
     target_compile_features(librecad_entity_container_replace_failure_tests PRIVATE cxx_std_17)
     target_compile_definitions(librecad_entity_container_replace_failure_tests PRIVATE
-        BUILD_TESTS=1 DWGSUPPORT _USE_MATH_DEFINES)
+        BUILD_TESTS=1 $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES)
     if(MSVC)
         target_compile_options(librecad_entity_container_replace_failure_tests PRIVATE /bigobj)
     endif()
@@ -4246,7 +4255,7 @@ if (BUILD_TESTS)
         librecad_lib Qt6::Core Qt6::Gui Qt6::Network Qt6::PrintSupport Qt6::Svg Qt6::Widgets)
     target_compile_features(librecad_offsetcurve_batch_failure_tests PRIVATE cxx_std_17)
     target_compile_definitions(librecad_offsetcurve_batch_failure_tests PRIVATE
-        BUILD_TESTS=1 DWGSUPPORT _USE_MATH_DEFINES)
+        BUILD_TESTS=1 $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES)
     if(MSVC)
         target_compile_options(librecad_offsetcurve_batch_failure_tests PRIVATE /bigobj)
     endif()
@@ -4264,7 +4273,7 @@ if (BUILD_TESTS)
         librecad_lib Qt6::Core Qt6::Gui Qt6::Network Qt6::PrintSupport Qt6::Svg Qt6::Widgets)
     target_compile_features(librecad_offset_cache_trim_failure_tests PRIVATE cxx_std_17)
     target_compile_definitions(librecad_offset_cache_trim_failure_tests PRIVATE
-        BUILD_TESTS=1 DWGSUPPORT _USE_MATH_DEFINES)
+        BUILD_TESTS=1 $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES)
     if(MSVC)
         target_compile_options(librecad_offset_cache_trim_failure_tests PRIVATE /bigobj)
     endif()
@@ -4280,7 +4289,7 @@ if (BUILD_TESTS)
         librecad_lib Qt6::Core Qt6::Gui Qt6::Network Qt6::PrintSupport Qt6::Svg Qt6::Widgets)
     target_compile_features(librecad_offset_cache_check_failure_tests PRIVATE cxx_std_17)
     target_compile_definitions(librecad_offset_cache_check_failure_tests PRIVATE
-        BUILD_TESTS=1 DWGSUPPORT _USE_MATH_DEFINES)
+        BUILD_TESTS=1 $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT> _USE_MATH_DEFINES)
     if(MSVC)
         target_compile_options(librecad_offset_cache_check_failure_tests PRIVATE /bigobj)
     endif()
@@ -4459,7 +4468,7 @@ if (BUILD_TESTS)
     target_compile_features(librecad_console_command_utils_tests PRIVATE cxx_std_17)
     target_compile_definitions(librecad_console_command_utils_tests PRIVATE
         BUILD_TESTS=1
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
@@ -4531,7 +4540,7 @@ if (BUILD_TESTS)
         target_compile_options(libdxfrw_test_core PRIVATE /bigobj)
     endif ()
     target_compile_definitions(libdxfrw_test_core PRIVATE
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         _USE_MATH_DEFINES
     )
     target_include_directories(libdxfrw_test_core PRIVATE ${SHARED_INCLUDES})
@@ -4579,7 +4588,7 @@ if (BUILD_TESTS)
         target_compile_options(libdxfrw_dwg_writer_test_core PRIVATE /bigobj)
     endif ()
     target_compile_definitions(libdxfrw_dwg_writer_test_core PRIVATE
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         DWG_LAYOUT_VALIDATION_TESTS
         _USE_MATH_DEFINES
     )
@@ -4603,7 +4612,7 @@ if (BUILD_TESTS)
         endif ()
         target_compile_definitions(${target} PRIVATE
             BUILD_TESTS=1
-            DWGSUPPORT
+            $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
             _USE_MATH_DEFINES
             LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
             LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
@@ -4659,7 +4668,7 @@ if (BUILD_TESTS)
     target_compile_features(libdxfrw_dwg_handseed_tests PRIVATE cxx_std_17)
     target_compile_definitions(libdxfrw_dwg_handseed_tests PRIVATE
         BUILD_TESTS=1
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
         LIBRECAD_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/librecad/src/lib/filters/tests/testdata"
@@ -4681,7 +4690,7 @@ if (BUILD_TESTS)
     target_compile_features(libdxfrw_dwg_layout_validation_tests PRIVATE cxx_std_17)
     target_compile_definitions(libdxfrw_dwg_layout_validation_tests PRIVATE
         BUILD_TESTS=1
-        DWGSUPPORT
+        $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>
         DWG_LAYOUT_VALIDATION_TESTS
         _USE_MATH_DEFINES
         LIBRECAD_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
@@ -5019,6 +5028,7 @@ if (BUILD_TESTS)
                 "[console]" --reporter compact)
         set_tests_properties(librecad_console_svg_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+        if (DWGSUPPORT)
         add_test(NAME librecad_dwg_fast_tests
             COMMAND $<TARGET_FILE:librecad_dwg_fast_tests>
                 ${LIBRECAD_FAST_TEST_EXCLUDES}
@@ -5037,6 +5047,7 @@ if (BUILD_TESTS)
                 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
         endif()
+        endif()
         add_test(NAME librecad_dxf_fast_tests
             COMMAND $<TARGET_FILE:librecad_dxf_fast_tests>
                 ${LIBRECAD_FAST_TEST_EXCLUDES}
@@ -5047,6 +5058,7 @@ if (BUILD_TESTS)
         )
     endif()
     if (LIBRECAD_REGISTER_FORMAT_TESTS)
+        if (DWGSUPPORT)
         add_test(NAME libdxfrw_dwg_layout_validation_tests
             COMMAND $<TARGET_FILE:libdxfrw_dwg_layout_validation_tests>
                 --reporter compact)
@@ -5062,6 +5074,7 @@ if (BUILD_TESTS)
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         )
+        endif()
         add_test(NAME libdxfrw_dxf_fast_tests
             COMMAND $<TARGET_FILE:libdxfrw_dxf_fast_tests>
                 ${LIBRECAD_FAST_TEST_EXCLUDES}
@@ -5101,7 +5114,7 @@ target_link_libraries(dwg_tarch_test PRIVATE
 )
 
 target_compile_features(dwg_tarch_test PRIVATE cxx_std_17)
-target_compile_definitions(dwg_tarch_test PRIVATE DWGSUPPORT)
+target_compile_definitions(dwg_tarch_test PRIVATE $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>)
 
 # P0 read-level JSON dump oracle (standalone; not a libdxfrw source, so the
 # "update libdxfrw.pro too" macOS-CI rule does NOT apply — CMake-only binary).
@@ -5124,7 +5137,7 @@ target_link_libraries(libdxfrw_json_dump PRIVATE
 )
 
 target_compile_features(libdxfrw_json_dump PRIVATE cxx_std_17)
-target_compile_definitions(libdxfrw_json_dump PRIVATE DWGSUPPORT)
+target_compile_definitions(libdxfrw_json_dump PRIVATE $<$<BOOL:${DWGSUPPORT}>:DWGSUPPORT>)
 
 if(BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter QUIET)

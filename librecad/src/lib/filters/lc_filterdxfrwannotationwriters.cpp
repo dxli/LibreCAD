@@ -501,7 +501,7 @@ void RS_FilterDXFRW::writeMText(const RS_MText *t) {
     // A text turned in the drawing since no longer has that direction, and
     // a reader takes group 11 for the direction where a record has it.
     txt2.secPoint =
-        mtextXAxis(t->getAngle(), storedXAxis, false, m_dwgW != nullptr);
+        mtextXAxis(t->getAngle(), storedXAxis, false, writingDwg());
   }
   // The private groups of a block attribute's text never leave the program.
   removeInsertAttribSidecar(*text);
@@ -546,7 +546,7 @@ void RS_FilterDXFRW::writeMText(const RS_MText *t) {
       // a TEXT holds no MTEXT codes
       const QString line = RS_MText::toPlainLine(txtList.at(i));
       if (!line.isEmpty()) {
-        text->text = toDxfString(line, m_dwgW == nullptr).toUtf8().data();
+        text->text = toDxfString(line, !writingDwg()).toUtf8().data();
         RS_Vector inc = RS_Vector::polar(dist * i, t->getAngle() + M_PI_2);
         if (setSec) {
           text->secPoint.x += inc.x;
@@ -566,7 +566,7 @@ void RS_FilterDXFRW::writeMText(const RS_MText *t) {
     // otherwise the entity reads as LTR.
     setMTextRtlMarker(*text, rtlLayoutOf(data));
 
-    text->text = toDxfString(t->getText(), m_dwgW == nullptr).toUtf8().data();
+    text->text = toDxfString(t->getText(), !writingDwg()).toUtf8().data();
     //        text->widthscale =t->getWidth();
     text->widthscale = t->getUsedTextWidth(); // getSize().x;
     if (t->hasParagraphCommands()) {
@@ -586,6 +586,7 @@ void RS_FilterDXFRW::writeMText(const RS_MText *t) {
       return;
     }
 
+    #ifdef DWGSUPPORT
     if (m_dwgW) {
       text->styleH.ref = dwgWriteHandleByName(m_dwgWriteTextStyleHandleByName,
                                               text->style);
@@ -593,6 +594,7 @@ void RS_FilterDXFRW::writeMText(const RS_MText *t) {
         m_writeFailed = true;
       return;
     }
+    #endif
     noteDxfWrite(m_dxfW->writeMText(static_cast<DRW_MText *>(text)));
   }
 }
@@ -653,7 +655,8 @@ void RS_FilterDXFRW::writeText(RS_Text *t) {
 
   if (!t->getText().isEmpty()) {
     text.text =
-        toDxfSingleLineString(t->getText(), m_dwgW == nullptr).toUtf8().data();
+        toDxfSingleLineString(t->getText(), !writingDwg()).toUtf8().data();
+    #ifdef DWGSUPPORT
     if (m_dwgW) {
       text.styleH.ref = dwgWriteHandleByName(m_dwgWriteTextStyleHandleByName,
                                              text.style);
@@ -661,6 +664,7 @@ void RS_FilterDXFRW::writeText(RS_Text *t) {
         m_writeFailed = true;
       return;
     }
+    #endif
     noteDxfWrite(m_dxfW->writeText(&text));
   }
 }
@@ -838,7 +842,7 @@ void RS_FilterDXFRW::writeDimension(RS_Dimension *d) {
   dim->setStyle(d->getStyle().toUtf8().data());
   dim->setAlign(attachmentPoint);
   dim->setTextLineStyle(d->getLineSpacingStyle());
-  dim->setText(toDxfString(d->getLabel(false), m_dwgW == nullptr).toUtf8().data());
+  dim->setText(toDxfString(d->getLabel(false), !writingDwg()).toUtf8().data());
   dim->setTextLineFactor(d->getLineSpacingFactor());
   dim->setHDir(d->getHDir());
   dim->setFlipArrow1(d->isFlipArrow1());
@@ -849,6 +853,7 @@ void RS_FilterDXFRW::writeDimension(RS_Dimension *d) {
   if (!blkName.isEmpty()) {
     dim->setName(blkName.toStdString());
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     bool hasPredictedClass = false;
     if (d->rtti() == RS2::EntityDimArc && d->sourceHandle() != 0) {
@@ -875,6 +880,7 @@ void RS_FilterDXFRW::writeDimension(RS_Dimension *d) {
     delete dim;
     return;
   }
+  #endif
   LC_DimStyle *override = d->getDimStyleOverride();
   if (override != nullptr) {
     LC_ExtEntityData extEntityData;
@@ -897,16 +903,18 @@ void RS_FilterDXFRW::writeTolerance(LC_Tolerance *t) {
   tol.xAxisDirectionVector =
       DRW_Coord(data.directionVector.x, data.directionVector.y, 0.0);
   tol.extPoint = DRW_Coord(0.0, 0.0, 1.0);
-  tol.text = toDxfString(data.textCode, m_dwgW == nullptr).toUtf8().constData();
+  tol.text = toDxfString(data.textCode, !writingDwg()).toUtf8().constData();
   const QString style =
       data.dimStyleName.isEmpty() ? m_dimStyle : data.dimStyleName;
   tol.dimStyleName = style.toUtf8().constData();
 
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeTolerance(&tol))
       m_writeFailed = true;
     return;
   }
+  #endif
   if (m_dxfW) {
     noteDxfWrite(m_dxfW->writeTolerance(&tol));
   }
@@ -955,11 +963,13 @@ void RS_FilterDXFRW::writeLeader(const RS_Leader *l) {
   }
   leader.vertnum = static_cast<int>(leader.vertexlist.size());
 
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeLeader(&leader))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeLeader(&leader));
 }
 
@@ -1060,11 +1070,13 @@ void RS_FilterDXFRW::writeHatch(RS_Hatch *h) {
     ha.appendLoop(lData);
   }
   ha.loopsnum = static_cast<int>(ha.looplist.size());
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeHatch(&ha))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeHatch(&ha));
 }
 
@@ -1093,11 +1105,13 @@ void RS_FilterDXFRW::writeSolid(RS_Solid *s) {
     solid.fourPoint.x = corner.x;
     solid.fourPoint.y = corner.y;
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (!m_dwgW->writeSolid(&solid))
       m_writeFailed = true;
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeSolid(&solid));
 }
 
@@ -1367,7 +1381,7 @@ RS_FilterDXFRW::writeMLeader(LC_MLeader *m) {
   e.context.landingGap = d.landingDistance;
   e.context.hasTextContents = d.hasTextContents;
   e.context.hasContentsBlock = d.hasBlockContents;
-  e.context.textLabel = toDxfString(d.textLabel, m_dwgW == nullptr).toUtf8().data();
+  e.context.textLabel = toDxfString(d.textLabel, !writingDwg()).toUtf8().data();
   e.context.textNormal = DRW_Coord(0.0, 0.0, 1.0);
   const RS_Vector textLocation =
       d.textLocation.valid ? d.textLocation : d.contentBasePoint;
@@ -1400,6 +1414,7 @@ RS_FilterDXFRW::writeMLeader(LC_MLeader *m) {
       line.arrowHandle.ref = d.dwgArrowHeadHandle;
     }
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     const DwgMLeaderWriteRoute route =
         selectDwgMLeaderWriteRoute(d, m_dwgW->getVersion());
@@ -1725,6 +1740,7 @@ RS_FilterDXFRW::writeMLeader(LC_MLeader *m) {
     }
     return DwgEntityProductionResult::SelfCommittedCompound;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeMultiLeader(&e));
   return DwgEntityProductionResult::SingleFrame;
 }

@@ -8,7 +8,10 @@ independent-reader qualification for H5. H2 is implemented on
 `cursor/offset-hatch-reopen-4f9f`. H4 is implemented on
 `cursor/offset-hatch-transform-4f9f` at
 `25d3fe2b5243ce589b7f3f09f2ae8a5cb9d4d0a8` and stays uncredited.
-H5 is in progress on `cursor/offset-hatch-libredwg-dxf-4f9f` at
+H5 is in progress on `cursor/offset-hatch-nodwg-4f9f`, from
+documentation head `5d7a15ea02de0c329785e1affcedaa6ff28a606c`. The
+verified LibreDWG DXF reopen remains
+`cursor/offset-hatch-libredwg-dxf-4f9f` at
 `4f3f18150128bade48981e369341adac07c05675`. The H5 integration parent
 is `cursor/offset-hatch-integration-4f9f` at
 `4f2e8c6cef8e5f72db11aa7883664c8142ae8b00`. It does not close H or
@@ -196,10 +199,12 @@ A reused LTYPE handle with a different name is still refused. The
 same conversions write hatch spline weights as group 40. R2004 and
 later conversions write DIMSTYLE colors 176-178 as packed ByBlock
 `0xC1000000`. Empty hatch boundaries and a `5e-11` gap still fail
-DXF file status and keep the sibling lines. CMake and qmake currently
-always define `DWGSUPPORT`. A RelWithDebInfo compile with that define
-removed fails on unguarded `QMessageBox`, `printDwgVersion` and
-`formatForDxfVersion`. AutoCAD is not installed. Hosted platform CI
+DXF file status and keep the sibling lines. CMake option
+`DWGSUPPORT` defaults on. `-DDWGSUPPORT=OFF` builds a no-DWG
+RelWithDebInfo tree whose compile flags omit `DWGSUPPORT`. qmake
+keeps DWG on unless it is given `DWGSUPPORT=false`. Hatch and DXF
+tests that do not require DWG pass on that no-DWG build. DWG-only
+cases are absent. AutoCAD is not installed. Hosted platform CI
 and F2/F3 review stay unavailable without an official pull request.
 External-reader acceptance maps to U3 and stays uncredited.
 
@@ -243,10 +248,12 @@ No-DWG attempt:
 cmake -S . -B build-nodwg -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DQt6_DIR=/opt/homebrew/lib/cmake/Qt6
 ```
 
-CMake always defines `DWGSUPPORT`. After configure, `DWGSUPPORT` was
-removed from the generated compile flags and `-UDWGSUPPORT` was added.
+At that time CMake always defined `DWGSUPPORT`. After configure,
+`DWGSUPPORT` was removed from the generated compile flags and
+`-UDWGSUPPORT` was added.
 `cmake --build build-nodwg --target librecad_hatch_tests -j 8` then
-failed.
+failed. That flags-only undefine is not the supported no-DWG build
+recorded below.
 
 ### RelWithDebInfo identities
 
@@ -386,8 +393,63 @@ The default `[h5]` skip is the LibreDWG conversion case, which needs
 ODA reader case, which needs `LC_H5_READER_DIR`. ASan filtered runs
 used `ASAN_OPTIONS=detect_container_overflow=0`.
 
-No-DWG remains open: CMake and qmake still always define
-`DWGSUPPORT`. AutoCAD is not installed. External-reader acceptance
+The later no-DWG receipt records the supported configuration.
+AutoCAD is not installed. External-reader acceptance
 maps to U3 and stays uncredited. Exact-head review maps to F2/F3
 and is unavailable without an official pull request. H stays 0/5.
 D stays 0/8. Plan totals stay 26/63 milestones and 7/21 gates.
+
+## No-DWG build receipt
+
+This receipt records a supported no-DWG configuration on
+`cursor/offset-hatch-nodwg-4f9f`, from documentation head
+`5d7a15ea02de0c329785e1affcedaa6ff28a606c`. It does not close H or
+advance H1–H5 credit. H5 stays in progress.
+
+CMake option `DWGSUPPORT` defaults to ON. Configure with
+`-DDWGSUPPORT=OFF` leaves `DWGSUPPORT` out of the generated compile
+flags. That is a CMake configuration, not a `flags.make` edit that
+only undefines `DWGSUPPORT`. qmake keeps `DEFINES += DWGSUPPORT`
+unless it is given `DWGSUPPORT=false`. DXF import still compiles
+`printDwgVersion` and `formatForDxfVersion`. `rs_fileio.cpp` includes
+`QMessageBox` without DWG support.
+
+No-DWG RelWithDebInfo configure:
+
+```
+cmake -S . -B build-nodwg -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DDWGSUPPORT=OFF -DQt6_DIR=/opt/homebrew/lib/cmake/Qt6
+cmake --build build-nodwg --target librecad_hatch_tests librecad_dxf_fast_tests -j 8
+```
+
+| Command | Cases | Result | Assertions |
+| --- | --- | --- | --- |
+| `./build-nodwg/librecad_hatch_tests "[h5]"` | 6 | 5 passed, 1 skipped | 105 |
+| `./build-nodwg/librecad_hatch_tests "[h3]"` | 10 | 10 passed | 534 |
+| `./build-nodwg/librecad_hatch_tests` | 332 | 330 passed, 2 skipped | 154098 |
+| `./build-nodwg/librecad_dxf_fast_tests` | 896 | 893 passed, 3 skipped | 57079 |
+
+The no-DWG `[h5]` skip is the LibreDWG conversion case, which needs
+`LC_H5_LIBREDWG_DIR`. The full hatch suite skips are that case and
+the independent ODA reader case. The DXF skips are those two hatch
+cases and the external `sample_AC1032_ascii.dxf` fixture. The DWG
+version hatch reopen case is absent from the no-DWG `[h5]` list.
+
+The normal DWG-enabled RelWithDebInfo tree still defines
+`DWGSUPPORT`. On that tree, `[h5]` is 7 cases, 6 passed, 1 skipped,
+255 assertions; `[h3]` is 15 cases and 826 assertions; the full hatch
+suite is 341 cases, 339 passed, 2 skipped, 159014 assertions; and
+`librecad_dxf_fast_tests` is 954 cases, 948 passed, 6 skipped,
+109245 assertions. Those DWG-enabled skips are the unset reader
+directories and the unset external DWG fixtures.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `build-nodwg/librecad_hatch_tests` | `39a2d00671bdbb6b30dcc3b74c64f4007e920200b2e78b8a5a3c363cb5358f49` |
+| `build-nodwg/librecad_dxf_fast_tests` | `5e45e636d1caad78df7c3248849f166a117fdd549723e8325ddeea7bf9432a0e` |
+| `build/librecad_hatch_tests` | `39b74933c043c9931b03d079e3758edc61fd8dd632b6183279469a8c594a99af` |
+| `build/librecad_dxf_fast_tests` | `d302b49dc2fd185c2714c8b66840965461ef63bba77e8dd65964213de8dc8dd8` |
+
+AutoCAD is not installed. External-reader acceptance maps to U3 and
+stays uncredited. Exact-head review maps to F2/F3 and is unavailable
+without an official pull request. H stays 0/5. D stays 0/8. Plan
+totals stay 26/63 milestones and 7/21 gates.

@@ -1568,6 +1568,7 @@ void RS_FilterDXFRW::writeAppId() {
     const std::string normalizedName = normalizeDwgTableName(appId.name);
     if (!emittedNames.insert(normalizedName).second)
       return;
+#ifdef DWGSUPPORT
     if (m_dwgW != nullptr && hasDxfTableAppDataUnsupportedByDwg(appId)) {
       RS_DEBUG->print(RS_Debug::D_WARNING,
                       "RS_FilterDXFRW: cannot convert DXF APPID "
@@ -1581,7 +1582,9 @@ void RS_FilterDXFRW::writeAppId() {
           !stageDwgTableRecordIdentity(DwgWriteSourceKind::TableRecord,
                                        sourceHandle, appId.handle))
         m_writeFailed = true;
-    } else {
+    } else
+#endif
+    {
       noteDxfWrite(m_dxfW->writeAppId(&appId));
     }
   };
@@ -1614,6 +1617,7 @@ void RS_FilterDXFRW::writeAppId() {
       emitAppId(entry.second);
   }
 
+#ifdef DWGSUPPORT
   if (m_dxfW == nullptr) {
     for (const auto &record : metadata.shapes()) {
       for (const auto &tag : record.extData) {
@@ -1629,6 +1633,7 @@ void RS_FilterDXFRW::writeAppId() {
       emitRequired(name);
     return;
   }
+#endif
 
   // TABLES precedes BLOCKS/ENTITIES/OBJECTS. Reuse imported APPID records
   // so flags, application data and source-handle remapping are preserved.

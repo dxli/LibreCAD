@@ -1717,7 +1717,6 @@ void RS_FilterDXFRW::addPolylineSegment(
   polyline.addVertex(curr_pos, nextBulge, false);
 }
 
-#ifdef DWGSUPPORT
 QString RS_FilterDXFRW::printDwgVersion(int v) {
   switch (v) {
   case DRW::MC00:
@@ -1778,6 +1777,7 @@ bool RS_FilterDXFRW::sameRawObjectEncodingFamily(DRW::Version src,
   return src == tgt;
 }
 
+#ifdef DWGSUPPORT
 void RS_FilterDXFRW::printDwgError(int le) {
   switch (le) {
   case DRW::BAD_UNKNOWN:
@@ -1856,6 +1856,7 @@ void RS_FilterDXFRW::printDwgError(int le) {
     break;
   }
 }
+#endif // DWGSUPPORT
 
 QString RS_FilterDXFRW::strVal(const DRW_Variant *var) {
   if (var == nullptr || var->type() != DRW_Variant::STRING ||
@@ -1863,5 +1864,3 @@ QString RS_FilterDXFRW::strVal(const DRW_Variant *var) {
     return {};
   return QString::fromUtf8(var->content.s->c_str());
 }
-
-#endif // DWGSUPPORT

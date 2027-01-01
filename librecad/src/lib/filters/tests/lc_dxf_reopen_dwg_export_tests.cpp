@@ -83,10 +83,12 @@ const Format kDxfFormats[] = {
     {RS2::FormatDXFRW, "dxf-2007"},        {RS2::FormatDXFRW2010, "dxf-2010"},
     {RS2::FormatDXFRW2013, "dxf-2013"},    {RS2::FormatDXFRW2018, "dxf-2018"}};
 
+#ifdef DWGSUPPORT
 const Format kDwgFormats[] = {
     {RS2::FormatDWG, "dwg-2000"},          {RS2::FormatDWG2004, "dwg-2004"},
     {RS2::FormatDWG2010, "dwg-2010"},      {RS2::FormatDWG2013, "dwg-2013"},
     {RS2::FormatDWG2018, "dwg-2018"}};
+#endif
 
 bool exportTo(RS_Graphic& graphic, const std::string& path, RS2::FormatType type) {
     RS_FilterDXFRW filter;
@@ -158,6 +160,7 @@ std::string dxfWithViewports(const std::string& records) {
 
 } // namespace
 
+#ifdef DWGSUPPORT
 TEST_CASE("a drawing saved as DXF and opened again is saved as DWG",
           "[dxf][dwg][filter][vport]") {
     ensureSettings();
@@ -238,3 +241,4 @@ TEST_CASE("a DXF that declares its viewports is saved as DWG",
     std::filesystem::remove(src);
     std::filesystem::remove(out);
 }
+#endif

@@ -747,8 +747,10 @@ TEST_CASE("Single-line text and attribute values keep their backslashes",
       {"dxf2007", RS2::FormatDXFRW, true},
       {"dxf2000", RS2::FormatDXFRW2000, true},
       {"dxf12", RS2::FormatDXFRW12, true},
+#ifdef DWGSUPPORT
       {"dwg2018", RS2::FormatDWG2018, false},
       {"dwg2000", RS2::FormatDWG, false},
+#endif
   };
 
   for (const Case &item : cases) {
@@ -1266,6 +1268,7 @@ TEST_CASE("DXF filter preserves WCS POINT and LINE extrusion fields",
             == recordGroupValues(out, record, code));
   }
 
+#ifdef DWGSUPPORT
   RS_Graphic dwgGraphic;
   {
     RS_FilterDXFRW filter;
@@ -1288,6 +1291,7 @@ TEST_CASE("DXF filter preserves WCS POINT and LINE extrusion fields",
   std::filesystem::remove(out2);
   std::filesystem::remove(dwg);
   std::filesystem::remove(dwgOut);
+#endif
 }
 
 TEST_CASE("A 3DLINE saved as R12 falls back to a plain LINE instead of being dropped",
@@ -2612,6 +2616,7 @@ TEST_CASE("DXF export re-emits DWG-read CAMERA entities",
   std::filesystem::remove(out);
 }
 
+#ifdef DWGSUPPORT
 TEST_CASE("DWG export re-emits metadata CAMERA entities",
           "[dwg][roundtrip][filter][camera]") {
   ensureSettings();
@@ -2675,6 +2680,7 @@ TEST_CASE("DWG export re-emits metadata CAMERA entities",
   std::filesystem::remove(src);
   std::filesystem::remove(out);
 }
+#endif
 
 TEST_CASE("DXF round-trip preserves SECTIONOBJECT settings reference",
           "[dxf][roundtrip][filter][section-object]") {
@@ -2812,6 +2818,7 @@ TEST_CASE("DXF round-trip preserves SECTIONOBJECT settings reference",
   std::filesystem::remove(out);
 }
 
+#ifdef DWGSUPPORT
 TEST_CASE("DWG round-trip preserves SECTIONOBJECT settings reference",
           "[dwg][roundtrip][filter][section-object]") {
   ensureSettings();
@@ -2927,7 +2934,9 @@ TEST_CASE("DWG round-trip preserves SECTIONOBJECT settings reference",
 
   std::filesystem::remove(out);
 }
+#endif
 
+#ifdef DWGSUPPORT
 TEST_CASE("DWG export re-emits metadata TVDEVICEPROPERTIES objects",
           "[dwg][roundtrip][filter][tv-device-properties]") {
   ensureSettings();
@@ -3091,6 +3100,7 @@ TEST_CASE("DWG export re-emits metadata VX objects",
   std::filesystem::remove(src);
   std::filesystem::remove(out);
 }
+#endif
 
 TEST_CASE("DXF export re-emits DWG-read NAVISWORKSMODEL entities",
           "[dxf][roundtrip][filter][navisworks]") {
@@ -6684,9 +6694,13 @@ TEST_CASE("Opening and saving DXF or DWG keeps leader vertices and arrow flags",
           "[dxf][dwg][roundtrip][filter][dimension][leader][regression]") {
   ensureSettings();
   const lc::test::QuietLog quietLog;
+#ifdef DWGSUPPORT
   const auto format = GENERATE(RS2::FormatDXFRW, RS2::FormatDWG,
       RS2::FormatDWG2004, RS2::FormatDWG2007, RS2::FormatDWG2010,
       RS2::FormatDWG2013, RS2::FormatDWG2018);
+#else
+  const auto format = RS2::FormatDXFRW;
+#endif
   const bool arrow = GENERATE(false, true);
   CAPTURE(format, arrow);
   const lc::test::OutputDirectory directory("leader_reopen");
@@ -6946,6 +6960,7 @@ TEST_CASE("DXF unused LTYPE and STYLE application groups survive filter round tr
 // writeDwgHandles() aborts the whole save (BAD_OPEN) and Save-As leaves a
 // zero-byte file. fileExport now remaps colliding typed objects above the
 // preserved high-water mark and rewrites typed references to them.
+#ifdef DWGSUPPORT
 TEST_CASE("DWG export remaps preserved objects colliding with fixed writer handles",
           "[dwg][roundtrip][fixed-handle-remap]") {
   ensureSettings();
@@ -6999,6 +7014,7 @@ TEST_CASE("DWG export remaps preserved objects colliding with fixed writer handl
 
   std::filesystem::remove(out);
 }
+#endif
 
 TEST_CASE("DXF export rejects malformed typed conversion sidecars",
           "[dxf][typed-conversion][safety]") {

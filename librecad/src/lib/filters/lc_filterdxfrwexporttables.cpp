@@ -232,6 +232,7 @@ void RS_FilterDXFRW::writeLType(const UTF8STRING &lTypeName,
 }
 
 bool RS_FilterDXFRW::writeLTypeRecord(DRW_LType &ltype) {
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     if (hasDxfTableAppDataUnsupportedByDwg(ltype)) {
       RS_DEBUG->print(RS_Debug::D_WARNING,
@@ -252,6 +253,7 @@ bool RS_FilterDXFRW::writeLTypeRecord(DRW_LType &ltype) {
     m_writeFailed = true;
     return false;
   }
+  #endif
   return noteDxfWrite(m_dxfW->writeLineType(&ltype));
 }
 
@@ -413,7 +415,7 @@ void RS_FilterDXFRW::writeLayers() {
     if (const auto *sourceLayer =
             m_graphic->dwgAdvancedMetadata().findLayerTableEntryByName(
                 lay.name)) {
-      if (m_dwgW != nullptr &&
+      if (writingDwg() &&
           hasDxfTableAppDataUnsupportedByDwg(*sourceLayer)) {
         RS_DEBUG->print(RS_Debug::D_WARNING,
                         "RS_FilterDXFRW: cannot convert DXF LAYER "
@@ -446,6 +448,7 @@ void RS_FilterDXFRW::writeLayers() {
       // RS_DEBUG->print(RS_Debug::D_WARNING, "RS_FilterDXF::writeLayers: layer
       // %s saved as construction layer", lay.name.c_str());
     }
+    #ifdef DWGSUPPORT
     if (m_dwgW) {
       const std::uint32_t sourceHandle = lay.handle;
       if (!m_dwgW->addLayer(&lay) ||
@@ -455,7 +458,9 @@ void RS_FilterDXFRW::writeLayers() {
       else
         m_dwgWriteLayerHandleByName[normalizeDwgTableName(lay.name)] =
             lay.handle;
-    } else {
+    } else
+#endif
+    {
       // The plot style (390) is named only if its placeholder is written.
       lay.handlePlotS.clear();
       if (const auto *sourceLayer =
@@ -508,7 +513,7 @@ void RS_FilterDXFRW::writeUCSs() {
     const auto *ucsMetadata =
         m_graphic->dwgAdvancedMetadata().findUcsByName(ucs.name);
     if (ucsMetadata != nullptr) {
-      if (m_dwgW != nullptr &&
+      if (writingDwg() &&
           (hasCustomDxfApplicationGroups(ucsMetadata->appData) ||
            !ucsMetadata->extData.empty())) {
         RS_DEBUG->print(RS_Debug::D_WARNING,
@@ -529,6 +534,7 @@ void RS_FilterDXFRW::writeUCSs() {
       ucs.xDictHandle = ucsMetadata->xDictHandle;
     }
 
+    #ifdef DWGSUPPORT
     if (m_dwgW) {
       if (ucsMetadata != nullptr)
         ucs.handle = ucsMetadata->handle;
@@ -550,7 +556,9 @@ void RS_FilterDXFRW::writeUCSs() {
       if (!stageDwgTableRecordIdentity(DwgWriteSourceKind::TableRecord,
                                        sourceHandle, ucs.handle))
         m_writeFailed = true;
-    } else {
+    } else
+#endif
+    {
       noteDxfWrite(m_dxfW->writeUCS(&ucs));
     }
   }
@@ -682,7 +690,7 @@ void RS_FilterDXFRW::writeViews() {
     const auto *viewMetadata =
         m_graphic->dwgAdvancedMetadata().findViewByName(vie.name);
     if (viewMetadata) {
-      if (m_dwgW != nullptr &&
+      if (writingDwg() &&
           (hasCustomDxfApplicationGroups(viewMetadata->appData) ||
            !viewMetadata->extData.empty())) {
         RS_DEBUG->print(RS_Debug::D_WARNING,
@@ -730,7 +738,8 @@ void RS_FilterDXFRW::writeViews() {
       }
 #endif
     }
-    if (m_dwgW != nullptr) {
+#ifdef DWGSUPPORT
+    if (m_dwgW) {
       const std::uint32_t sourceHandle = vie.handle;
       if (!m_dwgW->addView(&vie)) {
         m_writeFailed = true;
@@ -761,7 +770,9 @@ void RS_FilterDXFRW::writeViews() {
           }
         }
       }
-    } else {
+    } else
+#endif
+    {
       noteDxfWrite(m_dxfW->writeView(&vie));
     }
   }
@@ -841,7 +852,8 @@ bool RS_FilterDXFRW::writeTextStyleRecord(DRW_Textstyle &textStyle) {
       path != m_shapeFileResolvedPaths.end()) {
     textStyle.font = path->second.toStdString();
   }
-  if (m_dwgW != nullptr) {
+#ifdef DWGSUPPORT
+  if (writingDwg()) {
     if (hasDxfTableAppDataUnsupportedByDwg(textStyle)) {
       RS_DEBUG->print(RS_Debug::D_WARNING,
                       "RS_FilterDXFRW: cannot convert DXF STYLE "
@@ -862,6 +874,7 @@ bool RS_FilterDXFRW::writeTextStyleRecord(DRW_Textstyle &textStyle) {
     m_writeFailed = true;
     return false;
   }
+#endif
   return noteDxfWrite(m_dxfW->writeTextstyle(&textStyle));
 }
 
@@ -893,7 +906,7 @@ void RS_FilterDXFRW::writeVports() {
   if (const auto *activeVport = metadata.findVportTableEntryByName(vp.name)) {
     const bool hasUnsupportedAppData =
         hasCustomDxfApplicationGroups(activeVport->appData);
-    if (m_dwgW != nullptr && hasUnsupportedAppData) {
+    if (writingDwg() && hasUnsupportedAppData) {
       RS_DEBUG->print(RS_Debug::D_WARNING,
                       "RS_FilterDXFRW: dropping unsupported DXF VPORT "
                       "application data while writing DWG");
@@ -911,6 +924,7 @@ void RS_FilterDXFRW::writeVports() {
     vp.xDictHandle = activeVport->xDictHandle;
     vp.handle = activeVport->handle;
   }
+  #ifdef DWGSUPPORT
   if (m_dwgW) {
     struct PendingOptionalDrop {
       std::uint32_t targetSourceHandle = 0;
@@ -1268,6 +1282,7 @@ void RS_FilterDXFRW::writeVports() {
     }
     return;
   }
+  #endif
   noteDxfWrite(m_dxfW->writeVport(&vp));
   if (m_writeFailed)
     return;
@@ -1290,7 +1305,7 @@ void RS_FilterDXFRW::writeDimstyles() {
     if (const auto *sourceStyle =
             m_graphic->dwgAdvancedMetadata().findDimStyleTableEntryByName(
                 dst.name)) {
-      if (m_dwgW != nullptr &&
+      if (writingDwg() &&
           hasDxfTableAppDataUnsupportedByDwg(*sourceStyle)) {
         RS_DEBUG->print(RS_Debug::D_WARNING,
                         "RS_FilterDXFRW: cannot convert DXF DIMSTYLE "
@@ -1310,13 +1325,16 @@ void RS_FilterDXFRW::writeDimstyles() {
       dst.xDictHandle = sourceStyle->xDictHandle;
       dst.handle = sourceStyle->handle;
     }
+    #ifdef DWGSUPPORT
     if (m_dwgW) {
       const std::uint32_t sourceHandle = dst.handle;
       if (!m_dwgW->addDimstyle(&dst) ||
           !stageDwgTableRecordIdentity(DwgWriteSourceKind::TableRecord,
                                        sourceHandle, dst.handle))
         m_writeFailed = true;
-    } else {
+    } else
+#endif
+    {
       noteDxfWrite(m_dxfW->writeDimstyle(&dst));
     }
   }
@@ -1532,8 +1550,10 @@ RS_FilterDXFRW::findLineTypeHandleToWrite(const QString &name) const {
 DRW::Version RS_FilterDXFRW::dimStyleTargetVersion() const {
   if (m_dxfW != nullptr)
     return m_dxfW->getVersion();
-  if (m_dwgW != nullptr)
+#ifdef DWGSUPPORT
+  if (writingDwg())
     return m_dwgW->getVersion();
+#endif
   return DRW::UNKNOWNV;
 }
 

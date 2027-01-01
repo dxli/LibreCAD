@@ -4,6 +4,7 @@
 
 #include "lc_filterdxfrwdetail.h"
 
+#ifdef DWGSUPPORT
 // One writer per OBJECTS section. The same reference context and object
 // selection must be used for raw replay and all subsequent native writes.
 struct RS_FilterDXFRW::DwgObjectWriter {
@@ -471,4 +472,5 @@ private:
     return true;
   }
 };
+#endif // DWGSUPPORT
 #endif

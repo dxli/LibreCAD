@@ -6,6 +6,8 @@
 
 using namespace LC_FilterDxfrwDetail;
 
+
+#ifdef DWGSUPPORT
 namespace {
 bool isViewportEntityHeaderRawObject(
     const LC_DwgAdvancedMetadata::RawObjectRecord &record) {
@@ -1026,3 +1028,4 @@ void RS_FilterDXFRW::DwgObjectWriter::reportNativeCounts() const {
   report(nativePointCloudColorMapObjects, "POINTCLOUDCOLORMAP");
   report(nativeSectionObjects, "SECTION");
 }
+#endif // DWGSUPPORT

@@ -205,7 +205,12 @@ TEST_CASE("Authored closed spline-points hatch saves a true periodic quadratic",
   auto* source=new LC_SplinePoints(loop,data);loop->addEntity(source);hatch->addEntity(loop);doc.addEntity(hatch);hatch->update();
   REQUIRE(hatch->getUpdateError()==RS_Hatch::HATCH_OK);
   lc::test::OutputDirectory dir("hatch_periodic_"+std::to_string(int(format))+"_"+std::to_string(n));
-  const bool dwg=format==RS2::FormatDWG2018;auto file=dir.file(dwg?"periodic.dwg":"periodic.dxf");
+#ifdef DWGSUPPORT
+  const bool dwg=format==RS2::FormatDWG2018;
+#else
+  const bool dwg=false;
+#endif
+  auto file=dir.file(dwg?"periodic.dwg":"periodic.dxf");
   REQUIRE(lc::test::exportDrawing(doc,file,format));
   RawQuadratic raw;
 #ifdef DWGSUPPORT
@@ -223,7 +228,12 @@ TEST_CASE("Periodic quadratic hatch keeps a closed literal net after a second sa
  formats.push_back(RS2::FormatDWG2018);
 #endif
  for(const auto format:formats) {
-  INFO("format "<<int(format)); const bool dwg=format==RS2::FormatDWG2018;
+  INFO("format "<<int(format));
+#ifdef DWGSUPPORT
+  const bool dwg=format==RS2::FormatDWG2018;
+#else
+  const bool dwg=false;
+#endif
   RS_Graphic doc;doc.initForNewDocument();auto* h=new RS_Hatch(&doc,RS_HatchData(true,1.,0.,QStringLiteral("SOLID")));
   auto* loop=new RS_EntityContainer(h);auto* original=new RS_Spline(loop,RS_SplineData(2,false));
   for(auto p:{RS_Vector{0,0},RS_Vector{60,0},RS_Vector{60,40},RS_Vector{0,40}})original->addControlPoint(p,1.);
@@ -232,7 +242,12 @@ TEST_CASE("Periodic quadratic hatch keeps a closed literal net after a second sa
   lc::test::OutputDirectory dir("hatch_periodic_resave_"+std::to_string(int(format)));
   auto first=dir.file(dwg?"first.dwg":"first.dxf"),second=dir.file(dwg?"second.dwg":"second.dxf");
   REQUIRE(lc::test::exportDrawing(doc,first,format));
-  RS_Graphic reopened;reopened.initForNewDocument(); REQUIRE(lc::test::importDrawing(reopened,first,dwg?RS2::FormatDWG:RS2::FormatDXFRW));
+  RS_Graphic reopened;reopened.initForNewDocument();
+#ifdef DWGSUPPORT
+  REQUIRE(lc::test::importDrawing(reopened,first,dwg?RS2::FormatDWG:RS2::FormatDXFRW));
+#else
+  REQUIRE(lc::test::importDrawing(reopened,first,RS2::FormatDXFRW));
+#endif
   RS_Hatch* hh=nullptr;for(auto* e:reopened)if(!hh)hh=dynamic_cast<RS_Hatch*>(e);REQUIRE(hh); REQUIRE(hh->getUpdateError()==RS_Hatch::HATCH_OK);
   RS_Spline* imported=nullptr;
   for(auto* child:*hh) if(auto* c=dynamic_cast<RS_EntityContainer*>(child)) for(auto* e:*c) if(!imported) imported=dynamic_cast<RS_Spline*>(e);
@@ -247,7 +262,12 @@ TEST_CASE("Periodic quadratic hatch keeps a closed literal net after a second sa
   restored.controlPoints=imported->getControlPoints();
   LC_SplinePoints restoredPoints(nullptr, restored);
   checkLiteralPeriod(raw, restoredPoints);
-  RS_Graphic again;again.initForNewDocument(); REQUIRE(lc::test::importDrawing(again,second,dwg?RS2::FormatDWG:RS2::FormatDXFRW));
+  RS_Graphic again;again.initForNewDocument();
+#ifdef DWGSUPPORT
+  REQUIRE(lc::test::importDrawing(again,second,dwg?RS2::FormatDWG:RS2::FormatDXFRW));
+#else
+  REQUIRE(lc::test::importDrawing(again,second,RS2::FormatDXFRW));
+#endif
   RS_Hatch* final=nullptr;for(auto* e:again)if(!final)final=dynamic_cast<RS_Hatch*>(e);
   REQUIRE(final); CHECK(final->getUpdateError()==RS_Hatch::HATCH_OK);
   CHECK(final->getTotalArea()==Catch::Approx(hh->getTotalArea()).margin(1e-6));
