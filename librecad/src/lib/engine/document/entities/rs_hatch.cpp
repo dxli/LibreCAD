@@ -126,45 +126,26 @@ double coordinateUlp(double value) {
     return std::abs(above - value);
 }
 
-// Evaluation of a coincident join can differ by a few ulps. A 5e-11 gap is
-// many ulps at drawing scale and stays a representable gap.
-double hatchJoinBound(const std::vector<RS_Entity*>& edges) {
-    double scale = 0.0;
-    for (RS_Entity* edge : edges) {
-        if (edge == nullptr) continue;
-        if (isClosedHatchEdge(*edge)) {
-            const RS_Vector mn = edge->getMin();
-            const RS_Vector mx = edge->getMax();
-            if (mn.valid && mx.valid) {
-                scale = std::max({scale, std::abs(mn.x), std::abs(mn.y),
-                                  std::abs(mx.x), std::abs(mx.y)});
-            }
-            continue;
-        }
-        const RS_Vector start = edge->getStartpoint();
-        const RS_Vector end = edge->getEndpoint();
-        if (start.valid) {
-            scale = std::max({scale, std::abs(start.x), std::abs(start.y)});
-        }
-        if (end.valid) {
-            scale = std::max({scale, std::abs(end.x), std::abs(end.y)});
-        }
-    }
+// Evaluation of a coincident join can differ by a few ulps of the joined
+// endpoints. A far vertex on the same loop must not widen that bound: a
+// 5e-11 origin gap stays representable even when another corner is at 1e6.
+double hatchJoinBound(const RS_Vector& a, const RS_Vector& b) {
+    const double scale = std::max({std::abs(a.x), std::abs(a.y),
+                                   std::abs(b.x), std::abs(b.y)});
     return 8.0 * coordinateUlp(scale);
 }
 
-bool hatchEndpointsCoincide(const RS_Vector& a, const RS_Vector& b, double bound) {
+bool hatchEndpointsCoincide(const RS_Vector& a, const RS_Vector& b) {
     if (!a.valid || !b.valid) return false;
     if (!std::isfinite(a.x) || !std::isfinite(a.y) ||
         !std::isfinite(b.x) || !std::isfinite(b.y)) {
         return false;
     }
-    return a.distanceTo(b) <= bound;
+    return a.distanceTo(b) <= hatchJoinBound(a, b);
 }
 
 bool hatchJoinsAreExact(const std::vector<RS_Entity*>& edges) {
     if (edges.empty()) return false;
-    const double bound = hatchJoinBound(edges);
     std::vector<RS_Vector> ends;
     for (RS_Entity* edge : edges) {
         if (edge == nullptr) return false;
@@ -182,7 +163,7 @@ bool hatchJoinsAreExact(const std::vector<RS_Entity*>& edges) {
     std::vector<int> degree(ends.size(), 0);
     for (std::size_t i = 0; i < ends.size(); ++i) {
         for (std::size_t j = i + 1; j < ends.size(); ++j) {
-            if (!hatchEndpointsCoincide(ends[i], ends[j], bound)) continue;
+            if (!hatchEndpointsCoincide(ends[i], ends[j])) continue;
             ++degree[i];
             ++degree[j];
         }
@@ -393,12 +374,9 @@ bool RS_Hatch::validate() {
         // and run them through the geometry-aware LoopSorter.
         std::vector<LC_LoopUtils::ExtractedLoop> allExtracted;
         for (auto &cont : perContainerClones) {
-          std::vector<RS_Entity*> extractedEdges;
-          for (RS_Entity* edge : *cont) {
-            if (edge != nullptr) extractedEdges.push_back(edge);
-          }
-          LC_LoopUtils::LoopExtractor extractor{
-              *cont, tolerance, hatchJoinBound(extractedEdges)};
+          // Positive weldEps selects per-endpoint coincidence. The extractor
+          // ignores the magnitude so a far vertex cannot widen an origin join.
+          LC_LoopUtils::LoopExtractor extractor{*cont, tolerance, 1.0};
           auto extracted = extractor.extractLoops();
           for (auto &el : extracted)
             allExtracted.push_back(std::move(el));

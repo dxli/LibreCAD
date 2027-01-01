@@ -380,6 +380,25 @@ TEST_CASE("A 5e-11 hatch gap refuses without welding",
     CHECK(hatch->countAllLoops() == 0);
 }
 
+TEST_CASE("A 5e-11 origin gap refuses on a rectangle that also reaches 1e6",
+          "[hatch][h1][gap]") {
+    REQUIRE(lc::test::application());
+    auto hatch = std::unique_ptr<RS_Hatch>(solidHatch());
+    auto* loop = new RS_EntityContainer(hatch.get());
+    const double gap = 5e-11;
+    loop->addEntity(new RS_Line(loop, {0, 0}, {1e6, 0}));
+    loop->addEntity(new RS_Line(loop, {1e6, 0}, {1e6, 3}));
+    loop->addEntity(new RS_Line(loop, {1e6, 3}, {0, 3}));
+    loop->addEntity(new RS_Line(loop, {0, 3}, {gap, 0}));
+    hatch->addEntity(loop);
+    hatch->update();
+    CHECK(hatch->getUpdateError() != RS_Hatch::HATCH_OK);
+    auto* last = dynamic_cast<RS_Line*>(loop->entityAt(3));
+    REQUIRE(last);
+    CHECK(last->getEndpoint().distanceTo(RS_Vector(gap, 0)) == 0.0);
+    CHECK(hatch->countAllLoops() == 0);
+}
+
 TEST_CASE("A representable hatch gap above the weld window currently refuses",
           "[hatch][h1][gap]") {
     REQUIRE(lc::test::application());

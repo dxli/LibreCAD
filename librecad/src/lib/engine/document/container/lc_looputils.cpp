@@ -28,6 +28,7 @@
 #include <cfloat>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <random>
 #include <set>
@@ -171,6 +172,33 @@ namespace {
 // snaps to 2*pi but whose endpoints are far apart in model space; callers that
 // want today's angle-only behaviour pass eps = 0 and only an exact start/end
 // match is accepted.
+double coordinateUlp(double value) {
+  value = std::abs(value);
+  if (!(value > 0.0) || !std::isfinite(value)) {
+    value = 1.0;
+  }
+  const double above = std::nextafter(value, std::numeric_limits<double>::infinity());
+  return std::abs(above - value);
+}
+
+double endpointJoinBound(const RS_Vector& point) {
+  if (!point.valid) return 0.0;
+  return 8.0 * coordinateUlp(std::max(std::abs(point.x), std::abs(point.y)));
+}
+
+double edgeJoinBound(const RS_Entity& edge) {
+  const RS_Vector start = edge.getStartpoint();
+  const RS_Vector end = edge.getEndpoint();
+  double scale = 0.0;
+  if (start.valid) {
+    scale = std::max({scale, std::abs(start.x), std::abs(start.y)});
+  }
+  if (end.valid) {
+    scale = std::max({scale, std::abs(end.x), std::abs(end.y)});
+  }
+  return 8.0 * coordinateUlp(scale);
+}
+
 bool isClosed(const RS_Entity& en, double eps = 0.0) {
   switch (en.rtti()) {
   case RS2::EntityCircle:
@@ -412,9 +440,10 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps,
   }
   m_data->eps = eps;
   const bool exactJoins = weldEps > 0.0 && std::isfinite(weldEps);
+  // Exact joins ignore the weldEps magnitude. Each endpoint carries its own
+  // 8-ulp bound so a far vertex cannot weld a representable origin gap.
   m_data->weldEps = exactJoins ? weldEps : eps;
-  const double joinEps = m_data->weldEps;
-  const double closedEps = exactJoins ? joinEps : eps;
+  const double joinEps = exactJoins ? std::numeric_limits<double>::min() : eps;
 
   // Second pass: filter by length, keep track of each kept edge's endpoint
   // slots in the global list, and record per-edge arc tolerance.
@@ -427,23 +456,31 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps,
     if (!(e->getLength() > minLength)) continue;
     m_data->unprocessed.push_back(e);
     m_data->processed[e] = false;
+    const double closedEps = exactJoins ? edgeJoinBound(*e) : eps;
     if (isClosed(*e, closedEps)) {
       // Closed atomic has no vertex ids and never enters adjacency.
       continue;
     }
     const int sSlot = static_cast<int>(endpoints.size());
     const int eSlot = sSlot + 1;
-    endpoints.push_back(e->getStartpoint());
-    endpoints.push_back(e->getEndpoint());
-    double tol = joinEps;
-    if (!exactJoins && e->rtti() == RS2::EntityArc) {
+    const RS_Vector start = e->getStartpoint();
+    const RS_Vector end = e->getEndpoint();
+    endpoints.push_back(start);
+    endpoints.push_back(end);
+    double startTol = joinEps;
+    double endTol = joinEps;
+    if (exactJoins) {
+      startTol = endpointJoinBound(start);
+      endTol = endpointJoinBound(end);
+    } else if (e->rtti() == RS2::EntityArc) {
       const auto& arc = static_cast<const RS_Arc&>(*e);
       const double absR = std::abs(arc.getRadius());
       const double absC = std::abs(arc.getCenter().x) + std::abs(arc.getCenter().y);
-      tol = std::max(eps, 64.0 * u * (absC + absR));
+      startTol = std::max(eps, 64.0 * u * (absC + absR));
+      endTol = startTol;
     }
-    looseTol.push_back(tol);
-    looseTol.push_back(tol);
+    looseTol.push_back(startTol);
+    looseTol.push_back(endTol);
     endpointIdx[e] = {sSlot, eSlot};
   }
 
