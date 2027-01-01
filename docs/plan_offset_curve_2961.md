@@ -23,7 +23,7 @@ USA.
 -->
 # Editable Offset Curves Closeout Plan (#2961)
 
-Updated 2026-12-31 · [Issue #2961][issue] · [PR #3193][pr] merged into `master` as [`947d61617`][merged] · current `master` [`d4c18a90a`][current]
+Updated 2027-01-01 · [Issue #2961][issue] · [PR #3193][pr] merged into `master` as [`947d61617`][merged] · current `master` [`a5c2fda86`][current]
 
 An ellipse offset should be editable by changing its distance or source without
 selecting a dense array of spline control points. Verify this from the Offset
@@ -43,14 +43,39 @@ worker landed in [#3193][pr]. [#2961][issue] remains open. For the ellipse
 walkthrough, resolve the D0 grip and snap policy and record the [packaged
 interaction][interactive] under U2.
 
-Use [`d4c18a90a`][current] as the baseline for follow-up work. That squash
-is the last of the Offset follow-ups merged after #3193. The [merge
-record][receipt] still separates #3193's PR results from its squash.
-The [follow-up record][followups] lists the later product, packaging and
-test changes. Those merges do not close a remaining gate by themselves.
-No Offset implementation PR is open. [#3428][plan-pr] is the plan update.
-Final build qualification, independent CAD checks and human review of the
-release candidate still need their own evidence.
+Use [`a5c2fda86`][current] as the baseline for follow-up work. That
+commit is the documentation merge of [#3428][plan-pr]. [`d4c18a90a`][prior]
+remains the last Offset product squash after #3193. After that squash,
+[#3498](https://github.com/LibreCAD/LibreCAD/pull/3498) and
+[#3507](https://github.com/LibreCAD/LibreCAD/pull/3507) changed fixture
+manifest validation only. The [merge record][receipt] still separates
+#3193's PR results from its squash. The [follow-up record][followups]
+lists the later product, packaging and test changes. Those merges do
+not close a remaining gate by themselves. No Offset implementation PR
+is open on LibreCAD/LibreCAD. Follow-up code lives on the pushed
+`cursor/offset-*-4f9f` branches listed below. Those branches stay
+uncredited until this plan's own closure evidence exists. A coordinator
+check of a pushed head is not that evidence. Final build qualification,
+independent CAD checks and human review of the release candidate still
+need their own evidence.
+
+Pushed follow-up heads rechecked on 2027-01-01. None of these heads is
+on `master`. Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
+
+| Branch | Live head | Recorded code or parent | Status |
+| --- | --- | --- | --- |
+| `cursor/offset-restore-typed-source-4f9f` | `6f2231faf4eb586e0c9042f153f19a3e5d66643d` | based on `d4c18a90a` | Restore gap fix pushed; not on `master` |
+| `cursor/offset-through-disconnected-4f9f` | `fa689ba63045ef57033fe894ee622a93dafa8fd6` | based on `d4c18a90a` | Through gap fix pushed; not on `master` |
+| `cursor/offset-preview-mixed-batch-4f9f` | `927ae16eee743daf88e26cbe8210c08a2d508241` | import deadline during capture | Pushed; not credited |
+| `cursor/offset-close-knot-spline-4f9f` | `9086457a2d70a770237ce75f52095c952dfbefba` | `a52a390931662cba63ecb6c3d8dcc884678bdba1` | Close-knot recorded; uncredited |
+| `cursor/offset-tiny-closed-polyline-4f9f` | `d9f95aa20e4eac6bc7b346c7a09e102771c90cde` | `cd79420f4a3e70ac76d84493b6574844a8c59186` | Tiny closed-polyline recorded; uncredited |
+| `cursor/offset-retained-qualification-4f9f` | `5cc363b1b4ec47741bcc3e69a129e51a3f690c06` | D.8 inventory kept D open | D remains 0/8 |
+| `cursor/offset-hatch-nodwg-4f9f` | `7b35b28055f7c8988c3a378330ffc2062d19451a` | H5 no-DWG build | H remains 0/5 |
+
+Most of the later follow-up branches share merge-base `a8b32a04c` and
+are one documentation commit behind `a5c2fda86`. Restore and Through
+are based on `d4c18a90a`. Do not rebase a pushed branch solely because
+`master` moved by that documentation merge.
 
 Keep the [machine-readable inventory][inventory] separate from this plan.
 The local runner reads the fixture by default. For qualification, pin the
@@ -111,13 +136,19 @@ scaled witnesses where the operation or changed code makes them meaningful.
 | Properties and source choice | `librecad_offset_properties_dialog_tests`, `librecad_offset_properties_sheet_tests` and `librecad_offset_update_source_tests '[i-update][action]'` exercise source selection and edits. The sheet restricts geometry edits to ellipse definitions. | Compare dialog, sheet, Quick Info and selection filters for valid, stale and undefined sources. Repick an unchanged line and check identity, selection and history. Reverse it as a control. Check single and batch rollback. |
 | Restore Original | [Restore](../librecad/src/actions/drawing/modify/lc_action_offsetcurve_restoreoriginal.cpp) constructs an ordinary ellipse. `librecad_tests '[i-restore][action]'` covers attributes, duplicate suppression and undo. | Verify type, attributes, duplicate handling, undo/redo and the [source change regression](#reproduced-correctness-gaps). |
 | Trim and Trim Two | `librecad_offset_trim_tests` covers actions. `librecad_offset_source_persistence_tests` covers source and fragment persistence. [#3493](https://github.com/LibreCAD/LibreCAD/pull/3493) applies the opt-in preview timeout to each worker request. | Verify that trimmed fragments stay ordinary through a second save and conversion. Undo before saving must restore the editable curve. Keep the original Trim observations open until individually resolved. |
-| Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` covers painter, pattern and hatch use of displayed geometry. | Compare viewport and export after changes to close knots, hatch topology or tiny closed polylines. |
+| Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` covers painter, pattern and hatch use of displayed geometry. | Close-knot is recorded on `cursor/offset-close-knot-spline-4f9f` at `9086457a2d70a770237ce75f52095c952dfbefba` and stays uncredited. Tiny closed-polyline reopen is recorded on `cursor/offset-tiny-closed-polyline-4f9f` at `d9f95aa20e4eac6bc7b346c7a09e102771c90cde` and stays uncredited. Hatch topology stays open at H 0/5. Compare viewport and export after shared-path changes. |
 
 ### Reproduced correctness gaps
 
 Local probes on [the merge][merged] exposed two cases outside the tracked
-tests. Recheck both on [`d4c18a90a`][current] before changing code. Keep
-each regression with its fix. Later merges did not add those regressions.
+tests. Recheck both on [`a5c2fda86`][current] before changing code. Keep
+each regression with its fix. Offset product code on `master` is unchanged
+since [`d4c18a90a`][prior]. Restore is pushed on
+`cursor/offset-restore-typed-source-4f9f` at
+`6f2231faf4eb586e0c9042f153f19a3e5d66643d`. Through is pushed on
+`cursor/offset-through-disconnected-4f9f` at
+`fa689ba63045ef57033fe894ee622a93dafa8fd6`. Both gaps remain open on
+`master`.
 
 1. Use **Update from Source** to replace an ellipse with a line. Before
    saving, **Restore Original** can insert the previous ellipse. Try it both
@@ -494,7 +525,7 @@ Record whether each input retains editability or reopens as ordinary geometry.
 
 ## 3. Other spline correctness — 100.0% (9/9 milestones, 3/3 gates)
 
-S1–S3 are complete for their recorded candidates. Their contracts, test matrices and receipts are in the [completed-work archive](offset_curve_2961_completed_gates.md#completed-spline-gates-s1s3). Preserve those behaviors and rerun affected checks when their inputs change. The newly identified close-knot, spline-pair and cut work remains active below. See §5 for final checks.
+S1–S3 are complete for their recorded candidates. Their contracts, test matrices and receipts are in the [completed-work archive](offset_curve_2961_completed_gates.md#completed-spline-gates-s1s3). Preserve those behaviors and rerun affected checks when their inputs change. Close-knot is recorded below and stays uncredited. Tiny closed-polyline reopen is recorded below and stays uncredited. Spline-pair and cut work remains active. See §5 for final checks.
 
 ### Spline and topology regressions
 
@@ -514,6 +545,134 @@ one-sided limits and derivatives before changing either comparison.
 | Downstream consumers | Trace the same curve through import, bounds, stroke, nearest point, Explode, hatch edges, grip edits, offset generation and export/reopen. Verify endpoints, component count and continuity class. A visually plausible polyline can still omit a span. |
 | Quadratic arithmetic and intersections | Pair a true tangent with a shallow secant and an exterior case. Repeat with scaling, translations, reversed parameters, conics and nested spline pairs. Check count, domain, residual and distinct roots. A prefilter change alone cannot establish root completeness. |
 | Cut and closure | Trace `RS_Modification::cut` on spline points and check both clones, source and undo. For `RS_Polyline` contrast a deliberately authored closing edge of length ≤ `1e-4` with a roundoff gap. Preserve the intended child through endpoint edits, clone and nonuniform scale. Neither zero-only comparison nor raw endpoint equality distinguishes the two. |
+
+Close-knot receipt on `cursor/offset-close-knot-spline-4f9f` at live
+head `9086457a2d70a770237ce75f52095c952dfbefba`, from verified no-DWG
+head `7b35b28055f7c8988c3a378330ffc2062d19451a`. Implementation and
+tests are `a52a390931662cba63ecb6c3d8dcc884678bdba1`. This receipt
+does not credit close-knot, H, H5, or any earlier close-knot branch.
+Plan totals stay H 0/5, D 0/8, 26/63 milestones and 7/21 gates.
+
+On the parent head, `[close-knot]` failed before any production
+change. `RS_Spline::validate` rejected a cubic whose interior knot
+was `nextafter(RS_TOLERANCE, 0)` and a line whose knots differed by
+`1e-12`. `LC_SplineHelper::clampPreservingShape` snapped an interior
+knot of `1e-10` onto the start. DXF import of that `1e-12` line
+stopped in `RS_FilterDXFRW::addSpline` with a bus error.
+
+The recorded close-knot head counts only exactly equal knots as
+repeats, leaves a close representable knot in place when clamping,
+and keeps the locus of `[0, 4 × denorm_min]` when a world-parameter
+derivative overflows. Stroke samples are scaled from the span ends.
+The same curves keep endpoints, bounds, stroke ends and nearest
+point, and the `1e-12` line, the cubic with interior knot `1e-12`,
+and the `4 × denorm_min` line survive DXF import and reopen.
+
+| Command | Cases | Result | Assertions |
+| --- | --- | --- | --- |
+| `./build/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+| `./build/librecad_tests "[close-knot]"` | 5 | 5 passed | 284 |
+| `./build/librecad_dxf_closed_spline_tests "[close-knot]"` | 1 | 1 passed | 106 |
+| `./build/librecad_spline_mirror_tests` | 105 | 105 passed | 8312 |
+| ASan `[close-knot]` spline, helper and DXF | 3 / 1 / 1 | passed | 71 / 107 / 106 |
+| `./build-nodwg/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+| `./build/librecad_hatch_tests` | 341 | 339 passed, 2 skipped | 159014 |
+| `./build-nodwg/librecad_hatch_tests` | 332 | 330 passed, 2 skipped | 154098 |
+| `./build-nodwg/librecad_dxf_fast_tests` | 896 | 893 passed, 3 skipped | 57079 |
+
+The older `cursor/offset-close-knot-4f9f` head
+`bbf8e2ce51b8553bf635cabcb1b59d0a2e8d08eb` is superseded by the
+spline branch above and stays uncredited. Hatch `[h3]` and `[h5]`
+counts match the verified no-DWG head. AutoCAD, U3 and F2/F3 remain
+open. Close-knot stays uncredited until this plan's own closure
+evidence exists. A coordinator check of the pushed head is not that
+evidence.
+
+Tiny closed-polyline receipt on
+`cursor/offset-tiny-closed-polyline-4f9f` at live head
+`d9f95aa20e4eac6bc7b346c7a09e102771c90cde`, from verified close-knot
+head `9086457a2d70a770237ce75f52095c952dfbefba`. The first
+implementation is `7d3fd722f39e81c58874e88d1a83f29109d9b68d`. The
+current implementation and tests are
+`cd79420f4a3e70ac76d84493b6574844a8c59186`. This receipt does not
+credit tiny closed-polyline, close-knot, H, H5, or any earlier
+branch. Plan totals stay H 0/5, D 0/8, 26/63 milestones and 7/21
+gates.
+
+On the parent head, `[tiny-closed]` failed before any production
+change. `RS_Polyline::endPolyline` added the closing entity only when
+`vertex->getLength() > 1.0E-4`. Construction of vertices `(0,0)`,
+`(1,0)`, `(1,1)`, `(5e-5, 0)` produced `count == 3`. DXF R2018 export
+of that polyline wrote three LWPOLYLINE vertices and reopened with
+count 3. LWPOLYLINE import of the four-vertex closed file also
+produced count 3, because `addLWPolyline` calls `appendVertexs` and
+that ends in `endPolyline`. The run stopped at 4 cases, 1 passed, 3
+failed, 21 assertions, 18 passed, 3 failed.
+
+Legacy closed POLYLINE import constructs the polyline already closed,
+adds each wrap-around segment through `addVertex`, and then sets
+`FlagClosed` without a final `endPolyline`. Because the polyline is
+already closed, each `addVertex` still calls `endPolyline`. The
+before-fix import case aborted on the LWPOLYLINE assertion before the
+legacy check. DXF R2018 export writes LWPOLYLINE, so reopen of either
+source goes back through the LWPOLYLINE importer.
+
+A zero-only test (`length > 0`) or raw endpoint inequality would keep
+a one-ULP gap as a leftover closing edge. The old `1e-4` cutoff
+dropped both that gap and an authored `5e-5` edge. The first
+implementation kept `5e-5`, but it still omitted a closing edge when
+length was at most `max(RS_TOLERANCE, 64 * epsilon * coordinate
+scale)`. `RS_TOLERANCE` is `1e-10`. On that head, the same closed
+construction with last-vertex gaps `1e-11`, `5e-11` and `1e-10`
+produced `count == 3`. Those gaps are authored representable edges.
+A one-ULP gap at unit scale is about `2e-16`.
+
+The recorded implementation head omits the closing edge only when its
+length is at most `64 * epsilon * coordinate scale`. At unit scale
+that bound is about `1.4e-14`. A one-ULP gap stays below it. Authored
+edges of `1e-11`, `5e-11`, `1e-10` and `5e-5` stay above it. An exact
+repeated start still has length 0, adds no edge, and does not leak.
+
+The `5e-5` edge survives clone, a far-vertex edit, a move of the tiny
+last vertex, nonuniform scale `(2, 0.5)`, LWPOLYLINE import, legacy
+POLYLINE import, and DXF export/reopen. Moving that tiny last vertex
+also required `RS_Line::moveRef` and `RS_Polyline::moveRef` to stop
+treating the other end, `5e-5` away, as the same grip. The explode
+case "Closed spline points explode preserves its closing edge"
+reopens the `1e-5` closed polyline with the same segment count and
+closed flag.
+
+| Command | Cases | Result | Assertions |
+| --- | --- | --- | --- |
+| `./build/librecad_tests "[tiny-closed]"` | 5 | 5 passed | 70 |
+| `./build/librecad_tests "[polyline][closing]"` | 8 | 8 passed | 84 |
+| `./build/librecad_tests "[polyline]"` | 150 | 149 passed, 1 skipped | 1169032 |
+| explode closing edge, tests and creation-action | 1 / 1 | passed | 533 / 533 |
+| `./build/librecad_tests "[close-knot]"` | 5 | 5 passed | 284 |
+| `./build/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+| `./build/librecad_dxf_closed_spline_tests "[close-knot]"` | 1 | 1 passed | 106 |
+| `./build/librecad_spline_mirror_tests` | 105 | 105 passed | 8312 |
+| `./build/librecad_hatch_tests` | 341 | 339 passed, 2 skipped | 159014 |
+| `./build/librecad_hatch_tests "[h3]"` | 15 | 15 passed | 826 |
+| `./build/librecad_hatch_tests "[h5]"` | 7 | 6 passed, 1 skipped | 255 |
+| `./build/librecad_dxf_fast_tests` | 954 | 948 passed, 6 skipped | 109245 |
+| ASan `[tiny-closed]`, closing, explode tests and creation-action, close-knot | 5 / 8 / 1 / 1 / 5 / 3 / 1 | passed | 70 / 84 / 533 / 533 / 284 / 71 / 106 |
+| `./build-nodwg/librecad_hatch_tests` | 332 | 330 passed, 2 skipped | 154098 |
+| `./build-nodwg/librecad_hatch_tests "[h3]"` | 10 | 10 passed | 534 |
+| `./build-nodwg/librecad_hatch_tests "[h5]"` | 6 | 5 passed, 1 skipped | 105 |
+| `./build-nodwg/librecad_dxf_fast_tests` | 896 | 893 passed, 3 skipped | 57079 |
+| `./build-nodwg/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+
+The `[polyline]` assertion total is from the recorded run. That total
+is not stable across runs; a changed assertion total alone is not a
+failure. The added case raises the case count from 149 to 150. ASan
+runs used `ASAN_OPTIONS=detect_container_overflow=0`. Hatch `[h3]`
+and `[h5]` counts match the verified close-knot head. Close-knot
+stays recorded and uncredited. Official `master` still drops a
+nonzero closed-polyline edge of length `<= 1e-4`. AutoCAD, U3 and
+F2/F3 remain open. Tiny closed-polyline stays uncredited until this
+plan's own closure evidence exists. A coordinator check of the
+pushed head is not that evidence.
 
 ### Integration checks
 
@@ -550,6 +709,24 @@ Use aligned and linear dimensions, arrow subtype, independent style and
 linetype conflicts, disabled INSERTs, allocation failure and rollback.
 Qualify each row below as a whole before advancing D.
 
+Pushed D work stays uncredited. Live heads rechecked on 2027-01-01:
+
+| Unit | Branch | Live head |
+| --- | --- | --- |
+| D.1 | `cursor/offset-retained-dimension-4f9f` | `4b1a60a2ec1b72ae82e14213c5d79ef37819c4f9` |
+| D.2 | `cursor/offset-arrow-transforms-4f9f` | `5ffdcfb7eb4ac117db62ce0d708e17473c0f8fb3` |
+| D.3 | `cursor/offset-retained-text-4f9f` | `ffe995e536b3a32edea942de0ced01c01e2393a2` |
+| D.4 | `cursor/offset-retained-dimension-staging-4f9f` | `98f954188a437839b1348e953ab927f91484d810` |
+| D.5 | `cursor/offset-retained-resources-4f9f` | `8afaf6b6cd9dc971902da0e6ac93e798e8fb3b06` |
+| D.6 | `cursor/offset-retained-clipboard-4f9f` | `c342e1367a2f6bddb33d95679887e2a7e917a6b3` |
+| D.7 | `cursor/offset-retained-lifetime-4f9f` | `84987b17916a21c7b937be5fd1c92296aaa606fa` |
+| D.8 | `cursor/offset-retained-qualification-4f9f` | `5cc363b1b4ec47741bcc3e69a129e51a3f690c06` |
+
+D.8 kept D open after the inventory. Aligned and linear retained
+passes do not close the other dimension classes. D remains 0/8. A
+coordinator check of a pushed head is not closure evidence for D or
+D.1–D.8.
+
 | Unit | Implementation and ordering | Exit evidence required for credit |
 | --- | --- | --- |
 | D.1 — characterize and specify | Build a stale displayed aligned dimension fixture with a real text label and arrows inside a disabled INSERT. Inventory generic and subtype fields, owned children and every live pointer. Enumerate aligned, linear, angular, diametric, radial, ordinate and arc dimension classes and any other encountered subclasses. For each, record supported transforms, regeneration, style resolution and explicitly refused cases. Decide how visibility, flags, measured text and editable definition relate after each accepted transform. | A reproducible baseline demonstrates current pre-mutation refusal and identifies exact glyph, text-line, arrow and block ownership. Characterization checks definition and display separately, including intentionally stale geometry. No unsupported subclass is implicitly admitted. |
@@ -568,6 +745,26 @@ boundaries, malformed or nonfinite inputs, precision loss and the earlier
 bounded format run on the current build before attributing a failure.
 Reopen affected S outcomes if their recorded contract no longer holds.
 H5 feeds U3 and final platform qualification.
+
+Pushed H work stays uncredited. Live heads rechecked on 2027-01-01:
+
+| Outcome | Branch | Live head | Status |
+| --- | --- | --- | --- |
+| H1 | `cursor/offset-hatch-boundary-4f9f` | `29c03485f158706a71b1e751c014e4f4e44fec91` | Recorded; uncredited |
+| H2 | `cursor/offset-hatch-import-4f9f` | `d0098d73c0a39cc22743999e119ca27b6a999c31` | Implemented on the branch; uncredited |
+| H3 | `cursor/offset-hatch-reopen-4f9f` | `fc6903ac4f800d1d2a7a1398f6fc04b66ce102a2` | In progress; uncredited |
+| H4 | `cursor/offset-hatch-transform-4f9f` | `25d3fe2b5243ce589b7f3f09f2ae8a5cb9d4d0a8` | Implemented on the branch; uncredited |
+| H5 | `cursor/offset-hatch-nodwg-4f9f` | `7b35b28055f7c8988c3a378330ffc2062d19451a` | In progress; uncredited |
+
+H5 also has `cursor/offset-hatch-libredwg-dxf-4f9f` at
+`5d7a15ea02de0c329785e1affcedaa6ff28a606c` and
+`cursor/offset-hatch-integration-4f9f` at
+`4f2e8c6cef8e5f72db11aa7883664c8142ae8b00`. The verified LibreDWG DXF
+reopen remains `4f3f18150128bade48981e369341adac07c05675`. A
+fit-point-only hatch spline still imports as `LC_SplinePoints` on the
+H3 branch. AutoCAD, U3 and F2/F3 remain open. H remains 0/5. A
+coordinator check of a pushed head is not closure evidence for H or
+H1–H5.
 
 | Outcome | Implementation sequence and exit evidence |
 | --- | --- |
@@ -759,7 +956,8 @@ or deterministic recipes before relying on them for a new outcome.
 [inventory]: offset_curve_2961_validation_inventory.txt
 [published]: https://github.com/LibreCAD/LibreCAD/commit/27d08a364b38290dcd7fa4ec6b851b27aa1a0e33
 [merged]: https://github.com/LibreCAD/LibreCAD/commit/947d616173b6f0d674a72ba9c51b9f079083fdfa
-[current]: https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203
+[current]: https://github.com/LibreCAD/LibreCAD/commit/a5c2fda8644494ac9b46e5ec6040594dcbd25ddb
+[prior]: https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203
 [receipt]: offset_curve_2961_completed_gates.md#merge-of-3193
 [followups]: offset_curve_2961_completed_gates.md#follow-ups-after-3193
 [plan-pr]: https://github.com/LibreCAD/LibreCAD/pull/3428

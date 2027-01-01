@@ -591,12 +591,17 @@ Additional local checks went beyond those assertions.
 
 ### Follow-ups after #3193
 
-On 2026-12-31 `master` was [`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203).
+On 2027-01-01 `master` is [`a5c2fda86`](https://github.com/LibreCAD/LibreCAD/commit/a5c2fda8644494ac9b46e5ec6040594dcbd25ddb).
+The last Offset product squash remains [`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203).
+[#3498](https://github.com/LibreCAD/LibreCAD/pull/3498) and
+[#3507](https://github.com/LibreCAD/LibreCAD/pull/3507) then changed
+fixture manifest validation. [#3428](https://github.com/LibreCAD/LibreCAD/pull/3428)
+merged as the documentation update `a5c2fda86`.
 The [progress vector](#recent-published-commit-snapshots) is unchanged,
 including D 0/8 and H 0/5. No closeout milestone changed or reopened.
 These squash merges landed after [`947d61617`](https://github.com/LibreCAD/LibreCAD/commit/947d616173b6f0d674a72ba9c51b9f079083fdfa).
-They are product, packaging or test work. They do not supply U2–U4, F2
-or F3 evidence.
+They are product, packaging, test or documentation work. They do not
+supply U2–U4, F2 or F3 evidence.
 
 | Merge | Subject |
 | --- | --- |
@@ -628,9 +633,23 @@ or F3 evidence.
 | [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) | Preserve editable spline offsets through exact Mirror and scale operations |
 | [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) | Keep full ellipse offset previews visible during equivalent mouse moves |
 | [#3506](https://github.com/LibreCAD/LibreCAD/pull/3506) | Keep the offset worker stop reason when reaping fails |
+| [#3498](https://github.com/LibreCAD/LibreCAD/pull/3498) | Validate fixture manifest list entry types |
+| [#3507](https://github.com/LibreCAD/LibreCAD/pull/3507) | Reject a null fixture metadata array before checking its entries |
+| [#3428](https://github.com/LibreCAD/LibreCAD/pull/3428) | Update the Offset closeout plan after the post-#3193 merges |
 
 The two [correctness probes](plan_offset_curve_2961.md#reproduced-correctness-gaps)
-remain the first code work. [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
+remain the first code work on `master`. Restore is pushed on
+`cursor/offset-restore-typed-source-4f9f` at
+`6f2231faf4eb586e0c9042f153f19a3e5d66643d`. Through is pushed on
+`cursor/offset-through-disconnected-4f9f` at
+`fa689ba63045ef57033fe894ee622a93dafa8fd6`. Close-knot is recorded on
+`cursor/offset-close-knot-spline-4f9f` at
+`9086457a2d70a770237ce75f52095c952dfbefba`. Tiny closed-polyline is
+recorded on `cursor/offset-tiny-closed-polyline-4f9f` at
+`d9f95aa20e4eac6bc7b346c7a09e102771c90cde`, with code
+`cd79420f4a3e70ac76d84493b6574844a8c59186`. Those heads stay
+uncredited. D remains 0/8 and H remains 0/5.
+[#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
 [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) is only partly
 addressed: exact Mirror and uniform scale keep spline definitions, while
