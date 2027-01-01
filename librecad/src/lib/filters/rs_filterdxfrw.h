@@ -2386,8 +2386,9 @@ public:
                                        bool caretCodes = true);
   static QString toNativeSingleLineString(const QString &data);
 
-  /** Populate the boundary loops in world coordinates, before validation. */
-  static void addHatchBoundaryLoops(RS_Hatch &hatch, const DRW_Hatch &data);
+  /** Populate the boundary loops in world coordinates, before validation.
+   *  Returns false when a loop is empty or holds an unsupported edge. */
+  static bool addHatchBoundaryLoops(RS_Hatch &hatch, const DRW_Hatch &data);
 
   /** Build an LC_SplinePoints from a DRW_Spline boundary edge of a hatch
    *  loop. Degrees 1, 2, and 3 all converge to a quadratic spline-points
@@ -3170,6 +3171,8 @@ private:
   QString m_file;
   /** Pointer to current entity container (either block or graphic) */
   RS_EntityContainer *m_currentContainer = nullptr;
+  /** Hatches refused during the current import. A lost hatch fails file status. */
+  int m_lostHatchCount = 0;
   bool m_deferOffsetAdmission = false;
   bool m_offsetCurveCacheOnlyImport = false;
   std::shared_ptr<LC_OffsetImportBudget> m_offsetImportBudget;

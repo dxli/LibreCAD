@@ -186,6 +186,12 @@ QString RS_FilterDXFRW::lastError() const {
   if (m_sourceChangedDuringRead)
     return QObject::tr("The source file changed while it was being read.",
                        "RS_FilterDXFRW");
+  if (m_lostHatchCount > 0) {
+    return QObject::tr(
+               "DXF/DWG import lost %n hatch(es) with an unsupported or open "
+               "boundary. The drawing is incomplete.",
+               "RS_FilterDXFRW", m_lostHatchCount);
+  }
   switch (m_errorCode) {
   case DRW::BAD_NONE:
     return (QObject::tr("no DXF/DWG error", "RS_FilterDXFRW"));
@@ -496,6 +502,8 @@ bool RS_FilterDXFRW::fileImportImplBody(RS_Graphic &g, const QString &file,
 
   m_graphic = &g;
   m_currentContainer = m_graphic;
+  m_lostHatchCount = 0;
+  m_errorCode = DRW::BAD_NONE;
   m_offsetInputKind = OffsetInputKind::None;
   m_offsetInputVersion = DRW::UNKNOWNV;
   m_offsetInputCodePage = QStringLiteral("ANSI_1252");
@@ -849,6 +857,15 @@ bool RS_FilterDXFRW::fileImportImplBody(RS_Graphic &g, const QString &file,
   if (tooDenseCount > 0) {
     RS_DIALOGFACTORY->commandMessage(
         LC_HatchDensityText::importSummary(tooDenseCount));
+  }
+
+  if (m_lostHatchCount > 0) {
+    m_errorCode = DRW::BAD_READ_ENTITIES;
+    RS_DIALOGFACTORY->commandMessage(lastError());
+    RS_DEBUG->print(RS_Debug::D_WARNING,
+                    "RS_FilterDXFRW::fileImport: lost %d hatch(es)",
+                    m_lostHatchCount);
+    return false;
   }
 
   RS_DEBUG->print("RS_FilterDXFRW::fileImport OK");

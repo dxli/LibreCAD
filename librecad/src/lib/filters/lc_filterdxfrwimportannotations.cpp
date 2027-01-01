@@ -1384,6 +1384,15 @@ void restoreLegacyClockwiseEllipses(RS_EntityContainer &loop) {
  */
 void RS_FilterDXFRW::addHatch(const DRW_Hatch *data) {
   RS_DEBUG->print("RS_FilterDXF::addHatch()");
+  const auto refuseHatch = [this]() {
+    ++m_lostHatchCount;
+    RS_DEBUG->print(RS_Debug::D_ERROR,
+                    "RS_FilterDXFRW::addHatch(): refused hatch before attachment");
+  };
+  if (data == nullptr || m_currentContainer == nullptr) {
+    refuseHatch();
+    return;
+  }
   double hatchAngle =
       importedHatchAngle(data->angle, m_legacyHatchRadians, data->solid != 0);
   const QString pattern = QString::fromUtf8(data->name.c_str());
@@ -1397,8 +1406,10 @@ void RS_FilterDXFRW::addHatch(const DRW_Hatch *data) {
     }
     hatchAngle = mirroredHatchAngle(hatchAngle, *localAngle);
   }
+  // Stage the hatch and its loops off the document. Attachment happens only
+  // after the boundary validates, so a refused hatch never enters the owner.
   const auto hatch = new RS_Hatch(
-      m_currentContainer, RS_HatchData(data->solid, data->scale, hatchAngle, pattern));
+      nullptr, RS_HatchData(data->solid, data->scale, hatchAngle, pattern));
   setEntityAttributes(hatch, data);
   // Strip the approximate definition-line tag the writer may have added so
   // a round-trip through LibreCAD never duplicates it: the re-export rebuilds
@@ -1429,21 +1440,27 @@ void RS_FilterDXFRW::addHatch(const DRW_Hatch *data) {
     }
     appendTypeSidecar(hatch, kHatchExtrusionMarker, std::move(payload));
   }
-  m_currentContainer->appendEntity(hatch);
-  addHatchBoundaryLoops(*hatch, *data);
-  RS_DEBUG->print("hatch->update()");
-  if (hatch->validate()) {
-    hatch->update();
-  } else {
-    m_graphic->removeEntity(hatch);
-    RS_DEBUG->print(RS_Debug::D_ERROR, "RS_FilterDXFRW::endEntity(): updating "
-                                       "hatch failed: invalid hatch area");
+  if (!addHatchBoundaryLoops(*hatch, *data) || hatch->count() == 0) {
+    delete hatch;
+    refuseHatch();
+    return;
   }
+  RS_DEBUG->print("hatch->update()");
+  hatch->update();
+  if (hatch->getUpdateError() == RS_Hatch::HATCH_INVALID_CONTOUR ||
+      hatch->countAllLoops() == 0) {
+    delete hatch;
+    refuseHatch();
+    return;
+  }
+  hatch->setParent(m_currentContainer);
+  m_currentContainer->appendEntity(hatch);
 }
 
-void RS_FilterDXFRW::addHatchBoundaryLoops(RS_Hatch &hatch,
+bool RS_FilterDXFRW::addHatchBoundaryLoops(RS_Hatch &hatch,
                                             const DRW_Hatch &data) {
   const bool mirrored = isMirroredHatch(data);
+  bool complete = true;
   for (const auto &loop : data.looplist) {
     if ((loop->type & 32) == 32) {
       continue;
@@ -1453,8 +1470,10 @@ void RS_FilterDXFRW::addHatchBoundaryLoops(RS_Hatch &hatch,
     hatch.addEntity(hatchLoop);
 
     if ((loop->type & 2) == 2) { // polyline, convert to lines & arcs
-      if (loop->objlist.empty())
+      if (loop->objlist.empty()) {
+        complete = false;
         continue;
+      }
       DRW_LWPolyline *pline =
           static_cast<DRW_LWPolyline *>(loop->objlist.at(0).get());
       RS_Polyline polyline{
@@ -1539,24 +1558,29 @@ void RS_FilterDXFRW::addHatchBoundaryLoops(RS_Hatch &hatch,
           break;
         }
         default:
+          complete = false;
           break;
         }
         if (e != nullptr) {
           e->setLayer(nullptr);
           hatchLoop->addEntity(e);
+        } else if (ent->eType == DRW::LINE || ent->eType == DRW::ARC ||
+                   ent->eType == DRW::ELLIPSE || ent->eType == DRW::SPLINE) {
+          complete = false;
         }
       }
       restoreLegacyClockwiseEllipses(*hatchLoop);
-      // After all explicit-segment edges are attached, snap spline
-      // endpoints to neighboring line endpoints if a tiny float gap
-      // is the only thing standing between LoopExtractor and a closed
-      // chain. See plan §C.1.
+      // Import snap no longer closes a nonzero seam. A remaining gap is
+      // refused by hatch update instead of moving an endpoint.
       snapSplineEdgeEndpoints(hatchLoop);
     }
+    if (hatchLoop->count() == 0)
+      complete = false;
     // All edges were read in OCS. Reflect the completed loop only once.
     if (mirrored)
       hatchLoop->mirror(RS_Vector(0.0, 0.0), RS_Vector(0.0, 1.0));
   }
+  return complete;
 }
 
 /**
