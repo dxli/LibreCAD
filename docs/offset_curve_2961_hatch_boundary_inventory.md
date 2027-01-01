@@ -1,8 +1,8 @@
 # Hatch boundary inventory
 
-This inventory records current hatch source and topology under retained
-drawing state. It does not close H or advance H1–H5 credit. A passing
-subset of hatch cases is not H1 closure.
+This inventory records hatch source and topology under retained drawing
+state after the H1 preserve-or-refuse change. It does not close H or
+advance H1–H5 credit. A passing subset of hatch cases is not H1 closure.
 
 H1 requires retained degree, knots, weights, periodicity, edge direction,
 full-multiplicity limits and source-to-loop association for multiple edges
@@ -22,35 +22,37 @@ inventory is independent of D.
 | Closed rational spline source | `update()` keeps degree, knots, weights, closed flag and control-point count | Retain those source fields |
 | Closed polynomial spline source | `update()` keeps degree, knots and the closed flag; weights stay 1 | Retain those source fields |
 | Rational vs polynomial loci | After `update()`, the kept sources still produce distinct stroke samples | Keep independent loci |
-| Validated loops | `validate()` flattens a spline source to chord lines through `ResolveAll` | Do not insert a synthetic chord |
-| `exportLoops` of one closed spline | Clones the source container, so the spline edge survives | Preserve the source |
-| `exportLoops` of one spline plus a line remainder | Clones that source container; `holdsSingleRsSpline` admits one `RS_Spline` or `LC_OffsetCurve` plus lines | Preserve mixed source edges |
-| `exportLoops` of two spline loops | Flattens both loops to lines | Preserve every spline edge |
+| Validated loops | `validate()` keeps an `RS_Spline` edge and does not replace it with chord lines | Do not insert a synthetic chord |
+| `exportLoops` of one closed spline | The extracted loop keeps the spline edge | Preserve the source |
+| `exportLoops` of one spline plus a line remainder | The extracted loop keeps the spline and the line | Preserve mixed source edges |
+| `exportLoops` of two spline loops | Both exported loops keep their spline edges | Preserve every spline edge |
 | Outer loop and hole | Source keeps two containers; `countLoops()` is 1 and `countAllLoops()` is 2 | Keep source-to-loop association |
 | Reversed rectangle edges | Validate succeeds; source start and end stay in the authored direction | Keep edge direction |
-| Exact coincident joins | Validate succeeds; tolerance is `hatchTolerance(D, M)` | Keep coincident joins |
-| `5e-11` rectangle gap | `validate()` succeeds because the gap is inside the weld window; source endpoints stay at the authored gap; the extracted boundary no longer carries the gap point | Never weld a representable gap |
+| Exact coincident joins | Validate succeeds when endpoints coincide within 8 ulps of the hatch coordinate scale | Keep coincident joins |
+| `5e-11` rectangle gap | `validate()` refuses; source endpoints stay at the authored gap | Never weld a representable gap |
 | `1e-6` rectangle gap | `validate()` refuses with `HATCH_INVALID_CONTOUR` | Explicit refusal is allowed |
 | Nonfinite edge | `validate()` refuses without a valid fill | Explicit refusal is allowed |
+| Near-flat bulge whose arc endpoints miss the neighbouring vertices by more than 8 ulps | `validate()` refuses and leaves the source edges unmoved | Never weld a representable gap |
 | Copy, paste and clone of a closed spline hatch | Keep degree, knots or weights, and the closed flag | Keep retained source through copy |
-| Import `snapSplineEdgeEndpoints` | Snaps `LC_SplinePoints`–line seams inside `1e-7` | Do not weld a representable gap |
-| Full-multiplicity limits | Not specified on the hatch path | Specify retained limits |
+| Import `snapSplineEdgeEndpoints` | Leaves a nonzero `LC_SplinePoints`–line seam open | Do not weld a representable gap |
+| Full-multiplicity limits | Retained `RS_Spline` degree stays in `1..MaxSupportedDegree` (6); a closed spline keeps its stored knot vector, including the wrapped repeats | Specify retained limits |
 | DXF/DWG save and reopen of mixed edges, holes and multiple splines | Existing closed-spline and near-unit export cases pass; mixed, hole and multi-spline reopen is not qualified here | H3, not H1 closure |
 | Hosted platform CI | Unavailable without an official pull request | Record exact-head CI when a PR exists |
 
-`hatchTolerance` is `max(64*u*M, 1e-9*D, min(1e-8, 1e-6*D))`. On the
-`4 x 3` rectangle that value is `1e-8`, so `5e-11` is welded and `1e-6`
-is refused.
+Join coincidence is 8 ulps of the largest absolute hatch coordinate.
+`hatchTolerance` remains the fill and classification band. It is no longer
+a weld window. A `4 x 3` rectangle still has `hatchTolerance` `1e-8`, and a
+`5e-11` gap is refused.
 
 ## Unsupported rows
 
-- Validated hatch loops currently replace a spline source with chord lines.
-- `exportLoops` currently flattens two spline loops.
-- A representable `5e-11` gap is currently welded by `validate()`.
-- Import currently snaps spline-points seams inside `1e-7`.
-- Full-multiplicity hatch limits are unspecified.
-- Mixed-edge, hole and multi-spline DXF/DWG reopen is not qualified on this branch.
-- Hosted platform CI on this branch is unavailable without an official pull request.
+- A near-flat polyline bulge whose reconstructed arc endpoints miss the
+  neighbouring vertices by more than 8 ulps is refused.
+- Mixed-edge, hole and multi-spline DXF/DWG reopen is not qualified on this
+  branch.
+- Hosted platform CI on this branch is unavailable without an official pull
+  request.
+- Fit-intent decisions that need a maintainer are unchanged.
 
 H remains open. Closed-spline source retention, rectangle joins and a
 subset of export passes do not close H1–H5.
@@ -58,8 +60,8 @@ subset of export passes do not close H1–H5.
 ## Qualification receipt
 
 These commands ran on code and test SHA
-`3d42d07c22af1ca953d6ef97666783ea277f85d3`, parent D.8
-`5cc363b1b4ec47741bcc3e69a129e51a3f690c06`. This receipt does not close H
+`083d24b3ea32d16e2bd07a3d48ac03af58f8be75`, parent characterization
+`865af4add137dc5b35ee6ae6f1c74b850b5080fd`. This receipt does not close H
 or advance H1–H5 credit.
 
 Platform: Darwin arm64, macOS 27.3.1, Apple clang 21.0.0, Qt 6.12.1.
@@ -88,49 +90,55 @@ and `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `build/librecad_tests` | `e86382d5a9dacb8e85c272c0c8d2fc1bc8df98265f8a525c993f2d8c8a954677` |
-| `build/librecad_hatch_tests` | `80828047f54f4c6f05f461c4736feb9d022ffce3e466503a4d3fe3f25546f943` |
+| `build/librecad_tests` | `5fa38e4f3af49a765ff2cf029d2d33c8a7f554944d002eabeb75853fc399ac20` |
+| `build/librecad_hatch_tests` | `f6cbda9a15372263fde86ad0e95530d829e2d98118a728f8b9c7b4173b0c49b5` |
 | `CMakeLists.txt` | `74f4e92fa3f6361961d7071d0038c58e36e72e50de1e9a5d60f1fb2f9c7199e3` |
-| `lc_hatch_boundary_contract_tests.cpp` | `3d2f2cf9f6764bd8ebeb0353a373cdd85326597dbd3bc03c598ccfbc3ab80001` |
-| `rs_hatch.cpp` | `e2452e6c8b72d9dd20d21d081c2974b880ecef5508055cd36558b7962b197a4c` |
+| `lc_hatch_boundary_contract_tests.cpp` | `81d4eff6b85c8656472c5b3825f15934e3dd87c9d25fb5ccd6ef5124f6493b29` |
+| `rs_hatch.cpp` | `b27211cc9d9a77af597db59f8056dd8b8466de9894d6abb675dd277d5dc1970c` |
 | `rs_hatch.h` | `efa08baa2d99779a68245dce6e2146ecb7055fb3cb1e24deb4c29dcb24065623` |
-| `lc_looputils.cpp` | `21ee70e78a119809933d490471806d48224c4e716f7eef37ebebff56ab319206` |
-| `lc_loopclassifier.cpp` | `0e1ad1eb7ca943f354d13789c56a29de0daf62e2d3d28232c1e6cf2d751a1721` |
-| `lc_filterdxfrwimportannotations.cpp` | `f506d6c2650b2f294a087694158097703e26da10ccbf08c7250cb2d0d1781dfc` |
+| `lc_looputils.cpp` | `a6952b4d652f08f1a3abce6444b62de411391026956ebe6bd2f988d4bbf2b3eb` |
+| `lc_looputils.h` | `d951178d147989aada097749d22e99564cb7174ac5a1349f214af7ada735eac0` |
+| `lc_loopclassifier.cpp` | `1532be90a968f78e5d2d99e2c377fab38472c462695d5eb5c825d43f9995be83` |
+| `lc_pathbuilder.cpp` | `198898eb0a5d4c559d9042de8125a08cdbe651bca16b5d20a181a3914024c4c3` |
+| `rs_entitycontainer.cpp` | `faa4c1dfc2667b15ce683d31260a0493e75b4e3e68550b462d49a640fa986d91` |
+| `lc_filterdxfrwimportannotations.cpp` | `28b06fe900e9bdff0cfcbd947dc972d35d2b2d8c1c2b71ee4486ef131206095f` |
+| `rs_hatch_tests.cpp` | `193c648b9bef893db55d10edb8e68d78958b4fca5ce00caea2e5b274814b935c` |
+| `lc_looputils_tests.cpp` | `be2ff395fd0d208bcfa0ac248973e9bee75e47a230683e3757c17fe522873377` |
 
 ### RelWithDebInfo commands and counts
 
 | Command | Cases | Assertions | Log SHA-256 |
 | --- | --- | --- | --- |
-| `./build/librecad_tests "[h1]"` | 14 | 115 | `4d95cc2230c2126f15024d503cec12724655ad9d6c1c480f63e6931d4b5f7284` |
-| `./build/librecad_hatch_tests "[h1]"` | 14 | 115 | `9e472773bb45dbacbafe71ac122280c8c49639d74d22338deec052fa91c6d69a` |
-| `./build/librecad_tests "[rs_hatch]"` | 54 | 197 | `efe30f812842f5902d7c68d0c44b9b8558c759ccbe872f913ad461a94a8777c8` |
-| `./build/librecad_hatch_tests` | 294 | 157615 | `e67ba56b1a3b054d7d97d046aefcdd5069a3749361c14ee09822709f84eebee7` |
-| `./build/librecad_tests "[copy][paste][hatch]"` | 5 | 106 | `85d4d256e62907eb75e6a45d56b16f70fe9fc9179379742c430b4309e789ba56` |
-| `./build/librecad_tests "[hatch][spline]"` | 30 | 25966 | `00f4876efca81e5927852838307cb177d9fe3bac930a20d43b638159224398f5` |
-| `./build/librecad_tests "[hatch][spline][dxf],[hatch][spline][dwg]"` | 5 | 443 | `62f3cf1d3699347bffe9e1cbcab53d59cce3379e5e46fcd264aa261fef1a1192` |
-| `./build/librecad_hatch_tests "[hatch][spline][near-unit]"` | 2 | 146 | `da7ef898494e7be4772f4c2d0b8ace7a3d0c6069fedf7e0da91a6729cd475a3b` |
-| `./build/librecad_hatch_tests "[hatch][spline][periodic-net]"` | 9 | 21627 | `17af87ce6641871bd7d3448b715b73672a4759ff39eb81961e478efbf6b6e59c` |
+| `./build/librecad_tests "[h1]"` | 16 | 135 | `bd7f400b79d6401d5d8169256f27a28f694cafc3f3fb3fb72bdf0c845f3791d8` |
+| `./build/librecad_hatch_tests "[h1]"` | 16 | 135 | `b21a17e83289481fcf97433ca508b7b12c239126bb7827d8deb4f8aa327c2ae6` |
+| `./build/librecad_tests "[rs_hatch]"` | 54 | 198 | `bc58ed4d3d005d539ad7af7c7b46329cd049523dece6b3ff1d56d12a80b11b95` |
+| `./build/librecad_hatch_tests` | 296 | 157613 | `08a094de42cf0885700fb3ed902276d490363e667df9eb6f03e13d2d13825920` |
+| `./build/librecad_hatch_tests "[lc-hatchfix]"` | 130 | 89303 | `334c7e16bb67540251bfce75582953cf09aa826e1e6b6d17864b90d5c6dd76dd` |
+| `./build/librecad_tests "[copy][paste][hatch]"` | 5 | 106 | `fb6ec068cab1596f7010f49503eb3d7f6ffdbf7b949d6c44e29dc9b647177d5d` |
+| `./build/librecad_tests "[hatch][spline]"` | 31 | 25980 | `bcd40e5962269f3d16ab032d2b608cc04e1d357faec0e809d54da44eff9db5eb` |
+| `./build/librecad_tests "[hatch][spline][dxf],[hatch][spline][dwg]"` | 5 | 443 | `13792c133efb5968075a06dc064001b684ef050d8f18a6cd374d11eb49664527` |
+| `./build/librecad_hatch_tests "[hatch][spline][near-unit]"` | 2 | 146 | `f39a3c4cedf236fad64289dc70df6c07d013e24b717655d58d586a4a24fb47e1` |
+| `./build/librecad_hatch_tests "[hatch][spline][periodic-net]"` | 9 | 21627 | `2f5a9cda682e4ef4d8dd69d89ab4f266097c475ccf8cd117f03f422e8e6c27ac` |
 
 ### ASan/UBSan identities
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `build-asan/librecad_tests` | `9c133dda2cce72289f600ecbb25fd365fcd148d885a3e816df0c9aa775a5474f` |
-| `build-asan/librecad_hatch_tests` | `bf9e70a813f5a24118ebbf40227660f40925276822fcb79f3359b44a51f5a95a` |
+| `build-asan/librecad_tests` | `d32878003cc0593e065f0e5ee67d556b74a342870314c9faa64e72059b03cb51` |
+| `build-asan/librecad_hatch_tests` | `953ead7de0ca6c1f334c5857c5d4e5937df840e1c6650a408908f33f0b47dd31` |
 
 ### ASan/UBSan commands and counts
 
 | Command | Cases | Assertions | Log SHA-256 |
 | --- | --- | --- | --- |
-| `./build-asan/librecad_tests "[h1]"` | 14 | 115 | `1b274741175ccd680503f5462621ed72f75fb64b83cefab8541be60f090f0764` |
-| `./build-asan/librecad_hatch_tests "[h1]"` | 14 | 115 | `b1474bd94c695d11df292db836e0abc567933fa101631a3c2aaeb313e1ff81ee` |
-| `./build-asan/librecad_tests "[rs_hatch]"` | 54 | 197 | `185d3f02c582567c5ead8d52a0309d0ee5aa5a399e1f447a94c2340b9514296c` |
-| `./build-asan/librecad_hatch_tests` | 294 | 157615 | `7c1cfe47b0488430c5d8ae9ca785c9cc6b473d63e94248500e5e51fe3b4b601a` |
-| `./build-asan/librecad_tests "[copy][paste][hatch]"` | 5 | 106 | `0c438aae787498cb6a09d5180d7427f8412ed99936fb26d9a0d1647f65c3698d` |
-| `./build-asan/librecad_tests "[hatch][spline]"` | 30 | 25966 | `0c47434cecd137fb0e9ed2e2476605ef1c7c6a6b284a208b7c00f13b1b4ab543` |
+| `./build-asan/librecad_tests "[h1]"` | 16 | 135 | `115fb615230dd8afc92a73b8900820776f434213731c3625b21f22d3d14f5724` |
+| `./build-asan/librecad_hatch_tests "[h1]"` | 16 | 135 | `e095734e4a9eee5a3f6a2f374391e24ffe2a74a53a9ae785b336102e9b912dea` |
+| `./build-asan/librecad_tests "[rs_hatch]"` | 54 | 198 | `b36b3252b4cdda465d14412c74b4372d189347297e54c6bf40a7605c80484bd3` |
+| `./build-asan/librecad_hatch_tests` | 296 | 157613 | `3e491202b18de5841a256f01bdc758d22f38d71e3db5e8e4d8116f160b81536d` |
+| `./build-asan/librecad_tests "[copy][paste][hatch]"` | 5 | 106 | `07c3edee7ba22bebcf0a3ba2804bb8d70d846c9543103c74de77c19a4da3abff` |
+| `./build-asan/librecad_tests "[hatch][spline]"` | 31 | 25980 | `15c65b4a2f1e559c3df079c996ea58a2f73d8bb6944013c593e067092b3c5381` |
 
-The `[h1]` tag matches the new characterization cases. The full
+The `[h1]` tag matches the H1 contract cases. The full
 `librecad_hatch_tests` binary is the broader hatch qualification.
 Save/reopen of mixed edges, holes and multiple splines was not run as an
 H1 closeout.
