@@ -8,9 +8,12 @@ independent-reader qualification for H5. H2 is implemented on
 `cursor/offset-hatch-reopen-4f9f`. H4 is implemented on
 `cursor/offset-hatch-transform-4f9f` at
 `25d3fe2b5243ce589b7f3f09f2ae8a5cb9d4d0a8` and stays uncredited.
-H5 is in progress on `cursor/offset-hatch-integration-4f9f`. It does
-not close H or advance H1–H5 credit. A passing subset of hatch cases
-is not H closure.
+H5 is in progress on `cursor/offset-hatch-libredwg-dxf-4f9f` at
+`4f3f18150128bade48981e369341adac07c05675`. The H5 integration parent
+is `cursor/offset-hatch-integration-4f9f` at
+`4f2e8c6cef8e5f72db11aa7883664c8142ae8b00`. It does not close H or
+advance H1–H5 credit. A passing subset of hatch cases is not H
+closure.
 
 H1 requires retained degree, knots, weights, periodicity, edge direction,
 full-multiplicity limits and source-to-loop association for multiple edges
@@ -184,17 +187,21 @@ finite area. LibreDWG 0.15 reads each of those DWG files and reports
 the same spline degree, knots and weights. ODA File Converter 27.1.0.0
 converts the six DWG files to DXF and converts the source DXF to
 R2018 DWG; LibreCAD reopens those seven files with a hatch whose area
-is finite. LibreDWG 0.15 DXF conversion of the same DWG files is not
-readable by this libdxfrw: the converted DXF contains a HATCH, and
-LibreCAD reports that it cannot open the file. A known non-hatch DWG
-shows the same LibreDWG DXF result. Empty hatch boundaries and a
-`5e-11` gap still fail DXF file status and keep the sibling lines.
-CMake and qmake currently always define `DWGSUPPORT`. A RelWithDebInfo
-compile with that define removed fails on unguarded `QMessageBox`,
-`printDwgVersion` and `formatForDxfVersion`. AutoCAD is not installed.
-Hosted platform CI and F2/F3 review stay unavailable without an
-official pull request. External-reader acceptance maps to U3 and stays
-uncredited.
+is finite. LibreDWG 0.15 DXF conversion of the same DWG files, and
+`spline8.dxf`, reopen in LibreCAD. Reopen keeps degree 2, the authored
+knots, weights `1`, `2.5`, `1`, and the independent locus. Those
+conversions repeat standard LTYPE records `BYBLOCK` handle `F` and
+`BYLAYER` handle `10`. The reader keeps the first of those records.
+A reused LTYPE handle with a different name is still refused. The
+same conversions write hatch spline weights as group 40. R2004 and
+later conversions write DIMSTYLE colors 176-178 as packed ByBlock
+`0xC1000000`. Empty hatch boundaries and a `5e-11` gap still fail
+DXF file status and keep the sibling lines. CMake and qmake currently
+always define `DWGSUPPORT`. A RelWithDebInfo compile with that define
+removed fails on unguarded `QMessageBox`, `printDwgVersion` and
+`formatForDxfVersion`. AutoCAD is not installed. Hosted platform CI
+and F2/F3 review stay unavailable without an official pull request.
+External-reader acceptance maps to U3 and stays uncredited.
 
 H remains open. Closed-spline source retention, rectangle joins, hatch
 import refusal, source-preserving reopen cases, staged hatch
@@ -330,8 +337,8 @@ AC1032 restores that spline as `RS_Spline`.
 | LibreDWG `dwgread` 0.15 | six hatch DWGs | `SUCCESS`; JSON keeps one SOLID hatch, spline degree 2, rational, knots `0,0,0,1,1,1`, weights `1,2.5,1` |
 | ODA File Converter 27.1.0.0 | six hatch DWGs to ACAD2018 DXF | six DXF files, each with `AcDbHatch`; LibreCAD reopen keeps a hatch with finite area |
 | ODA File Converter 27.1.0.0 | source DXF to ACAD2018 DWG | one DWG; LibreCAD reopen keeps a hatch with finite area |
-| LibreDWG `dwgread -O DXF` 0.15 | six hatch DWGs | DXF contains `HATCH`; LibreCAD reports `Cannot open DXF file` |
-| libdxfrw JSON dump of LibreDWG DXF | hatch DWG and `lc_layer_off_ac1014.dwg` | parse returns version, entity count 0 |
+| LibreDWG `dwgread -O DXF` 0.15 | six hatch DWGs and `spline8.dxf` | LibreCAD reopen keeps degree 2, knots `0,0,0,1,1,1`, weights `1,2.5,1`, and the independent locus |
+| libdxfrw JSON dump of LibreDWG DXF | hatch DWG conversion | parse returns the hatch entity |
 
 ODA ran with the cocoa Qt platform plugin. The inherited
 `QT_QPA_PLATFORM=offscreen` setting is unavailable to that converter.
@@ -347,3 +354,40 @@ reopens ODA outputs. H5 remains in progress pending coordinator
 verification. H4 stays uncredited. H stays 0/5. D stays 0/8. Plan
 totals stay 26/63 milestones and 7/21 gates. Exact-head review maps
 to F2/F3 and is unavailable without an official pull request.
+
+## LibreDWG DXF reopen receipt
+
+These commands ran on verified reopen head
+`4f3f18150128bade48981e369341adac07c05675`, parent H5 head
+`4f2e8c6cef8e5f72db11aa7883664c8142ae8b00`. This receipt does not
+close H or advance H1–H5 credit. H5 stays in progress.
+
+LibreCAD reopens the six LibreDWG DXF conversions and `spline8.dxf`.
+Reopen keeps degree 2, knots, weights `1`, `2.5`, `1`, and locus.
+The reader accepts three LibreDWG DXF quirks: repeated standard
+LTYPE handles `BYBLOCK` `F` and `BYLAYER` `10`; hatch spline weights
+as group 40; and R2004+ DIMSTYLE colors 176-178 as packed ByBlock
+`0xC1000000`. A reused LTYPE handle with a different name is still
+refused. Empty hatch boundaries and a `5e-11` gap still fail DXF
+file status.
+
+Verified counts:
+
+| Command | Cases | Result | Assertions |
+| --- | --- | --- | --- |
+| `LC_H5_LIBREDWG_DIR=... ./build/librecad_hatch_tests "[h5]"` | 7 | 7 passed | 422 |
+| `./build/librecad_hatch_tests "[h5]"` | 7 | 6 passed, 1 skipped | 255 |
+| `./build/librecad_hatch_tests "[h3]"` | 15 | 15 passed | 826 |
+| `LC_H5_LIBREDWG_DIR=... ./build/librecad_hatch_tests` | 341 | 340 passed, 1 skipped | 159181 |
+| `LC_H5_LIBREDWG_DIR=... ./build-asan/librecad_hatch_tests` | 341 | 340 passed, 1 skipped | 159181 |
+
+The default `[h5]` skip is the LibreDWG conversion case, which needs
+`LC_H5_LIBREDWG_DIR`. The full hatch suite skip is the independent
+ODA reader case, which needs `LC_H5_READER_DIR`. ASan filtered runs
+used `ASAN_OPTIONS=detect_container_overflow=0`.
+
+No-DWG remains open: CMake and qmake still always define
+`DWGSUPPORT`. AutoCAD is not installed. External-reader acceptance
+maps to U3 and stays uncredited. Exact-head review maps to F2/F3
+and is unavailable without an official pull request. H stays 0/5.
+D stays 0/8. Plan totals stay 26/63 milestones and 7/21 gates.
