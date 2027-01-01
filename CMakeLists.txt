@@ -2931,6 +2931,7 @@ if (BUILD_TESTS)
         librecad/src/lib/engine/document/entities/tests/rs_image_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_splinelayertests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_insert_transform_tests.cpp
+        librecad/src/lib/engine/document/entities/tests/lc_dimension_retained_copy_tests.cpp
         librecad/src/lib/engine/document/entities/tests/rs_entitycontainer_replace_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_entitytype_coverage_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_textbidi_tests.cpp
@@ -3007,6 +3008,7 @@ if (BUILD_TESTS)
         librecad/src/lib/modification/tests/lc_copy_insert_preflight_tests.cpp
         librecad/src/lib/modification/tests/lc_retained_dimension_clipboard_tests.cpp
         librecad/src/lib/modification/tests/lc_retained_dimension_lifetime_tests.cpp
+        librecad/src/lib/modification/tests/lc_retained_dimension_qualification_tests.cpp
         librecad/src/actions/drawing/edit/tests/lc_action_paste_refusal_tests.cpp
         librecad/src/lib/modification/tests/lc_division_tests.cpp
         librecad/src/lib/modification/tests/lc_offsetcachetrim_tests.cpp
@@ -3925,7 +3927,9 @@ if (BUILD_TESTS)
         librecad/src/lib/modification/tests/lc_copy_insert_preflight_tests.cpp
         librecad/src/lib/modification/tests/lc_retained_dimension_clipboard_tests.cpp
         librecad/src/lib/modification/tests/lc_retained_dimension_lifetime_tests.cpp
+        librecad/src/lib/modification/tests/lc_retained_dimension_qualification_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_insert_transform_tests.cpp
+        librecad/src/lib/engine/document/entities/tests/lc_dimension_retained_copy_tests.cpp
         $<TARGET_OBJECTS:librecad_entity_replace_test_cases>
         librecad/src/actions/drawing/edit/tests/lc_action_paste_refusal_tests.cpp
         librecad/src/actions/dock_widgets/library/tests/lc_action_block_library_insert_import_tests.cpp
