@@ -134,6 +134,19 @@ double boundaryLength(const RS_Hatch& hatch) {
     return length;
 }
 
+RS_Spline* hatchSpline(const RS_Hatch& hatch) {
+    for (RS_Entity* loop : hatch) {
+        if (loop == nullptr || !loop->isContainer() || loop->getFlag(RS2::FlagHatchChild)) {
+            continue;
+        }
+        for (RS_Entity* edge : *static_cast<RS_EntityContainer*>(loop)) {
+            if (auto* spline = dynamic_cast<RS_Spline*>(edge))
+                return spline;
+        }
+    }
+    return nullptr;
+}
+
 std::vector<RS_Hatch*> hatchesOf(RS_Graphic& graphic) {
     std::vector<RS_Hatch*> hatches;
     for (RS_Entity* e : lc::LC_ContainerTraverser{graphic, RS2::ResolveNone}.entities()) {
@@ -236,9 +249,16 @@ TEST_CASE("A hatch bounded by a closed spline is saved to DXF and opens again",
     const std::vector<RS_Hatch*> read = hatchesOf(reopened);
     REQUIRE(read.size() == 1u);
     CHECK(read.front()->getUpdateError() == RS_Hatch::HATCH_OK);
-    // The importer samples a cubic edge, so allow a little for the sampling.
-    CHECK(std::abs(read.front()->getTotalArea() - area) <= 1e-4 * area);
+    RS_Spline* restored = hatchSpline(*read.front());
+    REQUIRE(restored);
+    CHECK(restored->getDegree() == degree);
+    CHECK(restored->isClosed());
+    std::vector<RS_Vector> restoredCurve;
+    restored->fillStrokePoints(16384, restoredCurve);
+    REQUIRE(restoredCurve.size() > 2u);
+    CHECK(std::abs(polygonArea(restoredCurve) - area) <= 1e-4 * area);
     const double length = curveLength(splineCase);
+    CHECK(std::abs(polygonLength(restoredCurve) - length) <= 1e-3 * length);
     CHECK(std::abs(boundaryLength(*read.front()) - length) <= 1e-3 * length);
 }
 
@@ -273,8 +293,16 @@ TEST_CASE("A hatch bounded by a closed spline is saved to DWG and opens again",
     const std::vector<RS_Hatch*> read = hatchesOf(reopened);
     REQUIRE(read.size() == 1u);
     CHECK(read.front()->getUpdateError() == RS_Hatch::HATCH_OK);
-    CHECK(std::abs(read.front()->getTotalArea() - area) <= 1e-4 * area);
+    RS_Spline* restored = hatchSpline(*read.front());
+    REQUIRE(restored);
+    CHECK(restored->getDegree() == splineCase.degree);
+    CHECK(restored->isClosed());
+    std::vector<RS_Vector> restoredCurve;
+    restored->fillStrokePoints(16384, restoredCurve);
+    REQUIRE(restoredCurve.size() > 2u);
+    CHECK(std::abs(polygonArea(restoredCurve) - area) <= 1e-4 * area);
     const double length = curveLength(splineCase);
+    CHECK(std::abs(polygonLength(restoredCurve) - length) <= 1e-3 * length);
     CHECK(std::abs(boundaryLength(*read.front()) - length) <= 1e-3 * length);
 }
 

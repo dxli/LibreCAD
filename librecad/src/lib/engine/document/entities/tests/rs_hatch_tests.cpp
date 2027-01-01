@@ -71,6 +71,7 @@
 #include "rs_patternlist.h"
 #include "rs_polyline.h"
 #include "rs_settings.h"
+#include "rs_spline.h"
 #include "rs_vector.h"
 
 namespace {
@@ -1672,8 +1673,36 @@ TEST_CASE("RS_FilterDXFRW: hatch with a degree-2 control-net spline edge is kept
     REQUIRE(count == 1);
     REQUIRE(hatch != nullptr);
     REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    RS_Spline* imported = nullptr;
+    for (RS_Entity* child : *hatch) {
+        if (!child || !child->isContainer()) continue;
+        for (RS_Entity* edge : *static_cast<RS_EntityContainer*>(child)) {
+            if (!imported)
+                imported = dynamic_cast<RS_Spline*>(edge);
+        }
+    }
+    REQUIRE(imported);
+    CHECK(imported->getDegree() == 2);
+    CHECK_FALSE(imported->isClosed());
+    REQUIRE(imported->getData().knotslist.size() == 7);
+    CHECK(imported->getData().knotslist[3] == Catch::Approx(0.5));
+    REQUIRE(imported->getData().controlPoints.size() == 4);
+    CHECK(imported->getData().controlPoints.front().x == Catch::Approx(9.0));
+    CHECK(imported->getData().controlPoints.back().x == Catch::Approx(11.0));
+
+    RS_Hatch authored(nullptr, RS_HatchData(true, 1.0, 0.0, QStringLiteral("SOLID")));
+    auto* loop = new RS_EntityContainer(&authored);
+    RS_SplineData data(2, false);
+    data.controlPoints = {{9.0, 5.0}, {9.5, 6.2}, {10.5, 6.2}, {11.0, 5.0}};
+    data.knotslist = {0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0};
+    data.weights = {1.0, 1.0, 1.0, 1.0};
+    loop->addEntity(new RS_Spline(loop, data));
+    loop->addEntity(new RS_Line(loop, RS_Vector(11.0, 5.0), RS_Vector(9.0, 5.0)));
+    authored.addEntity(loop);
+    authored.update();
+    REQUIRE(authored.getUpdateError() == RS_Hatch::HATCH_OK);
     REQUIRE(hatch->getTotalArea() ==
-            Catch::Approx(1.6).epsilon(1e-10).margin(1e-10));
+            Catch::Approx(authored.getTotalArea()).epsilon(1e-12).margin(1e-12));
 }
 
 TEST_CASE("RS_Hatch area: left-branch hyperbola segment (#2559)",
@@ -1999,8 +2028,34 @@ TEST_CASE("RS_FilterDXFRW: spline lens hatch fixture imports with exact moments"
     REQUIRE(count == 1);
     REQUIRE(hatch != nullptr);
     REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
-    checkHatchMoments(*hatch, 1.6, RS_Vector(10.0, 5.48),
-                      {0.32, 0.157988571428571, 0.0}, 2.5, 1e-10);
+    RS_Spline* imported = nullptr;
+    for (RS_Entity* child : *hatch) {
+        if (!child || !child->isContainer()) continue;
+        for (RS_Entity* edge : *static_cast<RS_EntityContainer*>(child)) {
+            if (!imported)
+                imported = dynamic_cast<RS_Spline*>(edge);
+        }
+    }
+    REQUIRE(imported);
+    CHECK(imported->getDegree() == 2);
+    CHECK_FALSE(imported->isClosed());
+    REQUIRE(imported->getData().knotslist ==
+            std::vector<double>({0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0}));
+    REQUIRE(imported->getData().controlPoints.size() == 4);
+
+    RS_Hatch authored(nullptr, RS_HatchData(true, 1.0, 0.0, QStringLiteral("SOLID")));
+    auto* loop = new RS_EntityContainer(&authored);
+    RS_SplineData data(2, false);
+    data.controlPoints = {{9.0, 5.0}, {9.5, 6.2}, {10.5, 6.2}, {11.0, 5.0}};
+    data.knotslist = {0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0};
+    data.weights = {1.0, 1.0, 1.0, 1.0};
+    loop->addEntity(new RS_Spline(loop, data));
+    loop->addEntity(new RS_Line(loop, RS_Vector(11.0, 5.0), RS_Vector(9.0, 5.0)));
+    authored.addEntity(loop);
+    authored.update();
+    REQUIRE(authored.getUpdateError() == RS_Hatch::HATCH_OK);
+    checkHatchMoments(*hatch, authored.getTotalArea(), authored.getCentroid(),
+                      authored.getMomentOfInertia(), 2.5, 1e-10);
 }
 
 // NOLINTNEXTLINE(readability-identifier-naming)

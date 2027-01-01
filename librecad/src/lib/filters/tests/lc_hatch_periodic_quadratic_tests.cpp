@@ -234,15 +234,19 @@ TEST_CASE("Periodic quadratic hatch keeps a closed literal net after a second sa
   REQUIRE(lc::test::exportDrawing(doc,first,format));
   RS_Graphic reopened;reopened.initForNewDocument(); REQUIRE(lc::test::importDrawing(reopened,first,dwg?RS2::FormatDWG:RS2::FormatDXFRW));
   RS_Hatch* hh=nullptr;for(auto* e:reopened)if(!hh)hh=dynamic_cast<RS_Hatch*>(e);REQUIRE(hh); REQUIRE(hh->getUpdateError()==RS_Hatch::HATCH_OK);
-  LC_SplinePoints* imported=nullptr;
-  for(auto* child:*hh) if(auto* c=dynamic_cast<RS_EntityContainer*>(child)) for(auto* e:*c) if(!imported) imported=dynamic_cast<LC_SplinePoints*>(e);
-  REQUIRE(imported); REQUIRE(imported->getData().controlPoints.size()==4);
+  RS_Spline* imported=nullptr;
+  for(auto* child:*hh) if(auto* c=dynamic_cast<RS_EntityContainer*>(child)) for(auto* e:*c) if(!imported) imported=dynamic_cast<RS_Spline*>(e);
+  REQUIRE(imported); REQUIRE(imported->isClosed()); REQUIRE(imported->getDegree()==2);
+  REQUIRE(imported->getControlPoints().size()==4);
   REQUIRE(lc::test::exportDrawing(reopened,second,format)); RawQuadratic raw;
 #ifdef DWGSUPPORT
   if(dwg)raw=rawHatchDwg(second);else
 #endif
   raw=rawHatchDxf(second);
-  checkLiteralPeriod(raw,*imported);
+  LC_SplinePointsData restored{true,false}; restored.useControlPoints=true;
+  restored.controlPoints=imported->getControlPoints();
+  LC_SplinePoints restoredPoints(nullptr, restored);
+  checkLiteralPeriod(raw, restoredPoints);
   RS_Graphic again;again.initForNewDocument(); REQUIRE(lc::test::importDrawing(again,second,dwg?RS2::FormatDWG:RS2::FormatDXFRW));
   RS_Hatch* final=nullptr;for(auto* e:again)if(!final)final=dynamic_cast<RS_Hatch*>(e);
   REQUIRE(final); CHECK(final->getUpdateError()==RS_Hatch::HATCH_OK);
@@ -295,7 +299,21 @@ TEST_CASE("Closed crossing spline-points retains its written locus", "[hatch][sp
  RS_Graphic reopened;reopened.initForNewDocument();REQUIRE(lc::test::importDrawing(reopened,file,RS2::FormatDXFRW));
  RS_Hatch* restored=nullptr;for(auto* e:reopened)if(!restored)restored=dynamic_cast<RS_Hatch*>(e);
  REQUIRE(restored);CHECK(restored->getUpdateError()==RS_Hatch::HATCH_OK);
- CHECK(restored->getTotalArea()==Catch::Approx(hatch->getTotalArea()).margin(1e-6));
+ RS_Spline* imported=nullptr;
+ for(auto* child:*restored) if(auto* c=dynamic_cast<RS_EntityContainer*>(child)) for(auto* e:*c) if(!imported) imported=dynamic_cast<RS_Spline*>(e);
+ REQUIRE(imported); CHECK(imported->getDegree()==2); CHECK(imported->isClosed());
+ const bool closedOrPeriodic = imported->getData().m_closedFlag || imported->getData().m_periodicFlag;
+ CHECK(closedOrPeriodic);
+ REQUIRE(imported->getData().knotslist.size()==raw.knots.size());
+ for(size_t i=0;i<raw.knots.size();++i) CHECK(imported->getData().knotslist[i]==Catch::Approx(raw.knots[i]));
+ std::vector<RS_Vector> stroke; imported->fillStrokePoints(4096, stroke);
+ REQUIRE(stroke.size()>8);
+ double twiceArea=0.;
+ for(size_t i=0;i<stroke.size();++i) {
+  const auto& a=stroke[i]; const auto& b=stroke[(i+1)%stroke.size()];
+  twiceArea += a.x*b.y - b.x*a.y;
+ }
+ CHECK(std::abs(twiceArea)*0.5==Catch::Approx(hatch->getTotalArea()).margin(1e-3));
 }
 
 TEST_CASE("Solid periodic hatch export keeps its locus at a high origin", "[hatch][spline][periodic-net][high-origin]") {

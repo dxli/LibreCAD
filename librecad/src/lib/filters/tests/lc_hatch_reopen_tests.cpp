@@ -21,7 +21,6 @@
 #include "lc_containertraverser.h"
 #include "lc_drwnullinterface.h"
 #include "lc_filtertestsupport.h"
-#include "lc_splinepoints.h"
 #include "libdwgr.h"
 #include "rs_ellipse.h"
 #include "rs_filterdxfrw.h"
@@ -86,20 +85,27 @@ RS_Spline* firstSpline(RS_Hatch& hatch) {
     return nullptr;
 }
 
-LC_SplinePoints* firstSplinePoints(RS_Hatch& hatch) {
+std::vector<RS_Spline*> hatchSplines(RS_Hatch& hatch) {
+    std::vector<RS_Spline*> splines;
     for (RS_EntityContainer* loop : sourceLoops(hatch)) {
         for (RS_Entity* edge : *loop) {
-            if (auto* spline = dynamic_cast<LC_SplinePoints*>(edge))
-                return spline;
+            if (auto* spline = dynamic_cast<RS_Spline*>(edge))
+                splines.push_back(spline);
         }
+    }
+    return splines;
+}
+
+RS_Spline* splineOfDegree(RS_Hatch& hatch, int degree) {
+    for (RS_Spline* spline : hatchSplines(hatch)) {
+        if (spline->getDegree() == degree)
+            return spline;
     }
     return nullptr;
 }
 
 bool splineClosed(RS_Hatch& hatch) {
     if (RS_Spline* spline = firstSpline(hatch))
-        return spline->isClosed();
-    if (LC_SplinePoints* spline = firstSplinePoints(hatch))
         return spline->isClosed();
     return false;
 }
@@ -108,10 +114,57 @@ std::vector<RS_Vector> splineStroke(RS_Hatch& hatch) {
     std::vector<RS_Vector> points;
     if (RS_Spline* spline = firstSpline(hatch))
         spline->fillStrokePoints(64, points);
-    else if (LC_SplinePoints* spline = firstSplinePoints(hatch))
-        spline->fillStrokePoints(64, points);
     REQUIRE(points.size() > 8);
     return points;
+}
+
+std::vector<RS_Vector> splineStrokeOf(RS_Spline& spline) {
+    std::vector<RS_Vector> points;
+    spline.fillStrokePoints(64, points);
+    REQUIRE(points.size() > 8);
+    return points;
+}
+
+double nearestStrokeDistanceOf(RS_Spline& spline, const RS_Vector& point) {
+    double best = RS_MAXDOUBLE;
+    for (const RS_Vector& sample : splineStrokeOf(spline))
+        best = std::min(best, sample.distanceTo(point));
+    return best;
+}
+
+void requireSplineSource(const RS_Spline& actual, const RS_Spline& expected) {
+    CHECK(actual.getDegree() == expected.getDegree());
+    CHECK(actual.isClosed() == expected.isClosed());
+    const bool closedOrPeriodic =
+        actual.getData().m_closedFlag || actual.getData().m_periodicFlag;
+    CHECK(closedOrPeriodic == expected.isClosed());
+    REQUIRE(actual.getData().knotslist.size() == expected.getData().knotslist.size());
+    for (std::size_t i = 0; i < expected.getData().knotslist.size(); ++i)
+        CHECK(actual.getData().knotslist[i] ==
+              Catch::Approx(expected.getData().knotslist[i]).margin(1e-9));
+    REQUIRE(actual.getData().weights.size() == expected.getData().weights.size());
+    for (std::size_t i = 0; i < expected.getData().weights.size(); ++i)
+        CHECK(actual.getData().weights[i] ==
+              Catch::Approx(expected.getData().weights[i]).margin(1e-9));
+    REQUIRE(actual.getData().controlPoints.size() ==
+            expected.getData().controlPoints.size());
+    REQUIRE_FALSE(actual.getData().controlPoints.empty());
+    CHECK(actual.getData().controlPoints.front().x ==
+          Catch::Approx(expected.getData().controlPoints.front().x).margin(1e-9));
+    CHECK(actual.getData().controlPoints.front().y ==
+          Catch::Approx(expected.getData().controlPoints.front().y).margin(1e-9));
+    CHECK(actual.getData().controlPoints.back().x ==
+          Catch::Approx(expected.getData().controlPoints.back().x).margin(1e-9));
+    CHECK(actual.getData().controlPoints.back().y ==
+          Catch::Approx(expected.getData().controlPoints.back().y).margin(1e-9));
+    CHECK(actual.getStartpoint().x ==
+          Catch::Approx(expected.getStartpoint().x).margin(1e-9));
+    CHECK(actual.getStartpoint().y ==
+          Catch::Approx(expected.getStartpoint().y).margin(1e-9));
+    CHECK(actual.getEndpoint().x ==
+          Catch::Approx(expected.getEndpoint().x).margin(1e-9));
+    CHECK(actual.getEndpoint().y ==
+          Catch::Approx(expected.getEndpoint().y).margin(1e-9));
 }
 
 RS_Vector splineSample(RS_Hatch& hatch, double fraction) {
@@ -145,6 +198,15 @@ void addRect(RS_EntityContainer& loop, const RS_Vector& a, const RS_Vector& b,
     loop.addEntity(new RS_Line(&loop, b, c));
     loop.addEntity(new RS_Line(&loop, c, d));
     loop.addEntity(new RS_Line(&loop, d, a));
+}
+
+void addIslandBoundary(RS_Hatch& hatch,
+                       double ox1, double oy1, double ox2, double oy2,
+                       double ix1, double iy1, double ix2, double iy2) {
+    auto* loop = new RS_EntityContainer(&hatch);
+    addRect(*loop, {ox1, oy1}, {ox2, oy1}, {ox2, oy2}, {ox1, oy2});
+    addRect(*loop, {ix1, iy1}, {ix2, iy1}, {ix2, iy2}, {ix1, iy2});
+    hatch.addEntity(loop);
 }
 
 std::unique_ptr<RS_Graphic> solidGraphic() {
@@ -325,14 +387,16 @@ TEST_CASE("A mixed spline and line hatch keeps knots weights and locus on DXF re
     RS_SplineData data(2, false);
     data.controlPoints = {{0.0, 0.0}, {2.0, 4.0}, {4.0, 0.0}};
     data.knotslist = {0.0, 0.0, 0.0, 1.0, 1.0, 1.0};
-    data.weights = {1.0, 1.0, 1.0};
+    data.weights = {1.0, 2.5, 1.0};
     loop->addEntity(new RS_Spline(loop, data));
     loop->addEntity(new RS_Line(loop, {4.0, 0.0}, {0.0, 0.0}));
     hatch->addEntity(loop);
     hatch->update();
     REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
-    const auto knots = firstSpline(*hatch)->getData().knotslist;
-    const auto weights = firstSpline(*hatch)->getWeights();
+    RS_Spline* source = firstSpline(*hatch);
+    REQUIRE(source);
+    const auto knots = source->getData().knotslist;
+    const auto weights = source->getData().weights;
     const RS_Vector locus = splineSample(*hatch, 0.5);
 
     const auto exported = hatch->exportLoops();
@@ -349,9 +413,9 @@ TEST_CASE("A mixed spline and line hatch keeps knots weights and locus on DXF re
     REQUIRE(records.front().own(40).size() == knots.size());
     for (std::size_t i = 0; i < knots.size(); ++i)
         CHECK(std::stod(records.front().own(40)[i]) == Catch::Approx(knots[i]));
-    CHECK(records.front().own(42).empty());
-    for (const double weight : weights)
-        CHECK(weight == Catch::Approx(1.0));
+    REQUIRE(records.front().own(42).size() == weights.size());
+    for (std::size_t i = 0; i < weights.size(); ++i)
+        CHECK(std::stod(records.front().own(42)[i]) == Catch::Approx(weights[i]));
     REQUIRE(records.front().own(74).size() == 1);
     CHECK(records.front().own(74).front() == "0");
 
@@ -360,10 +424,49 @@ TEST_CASE("A mixed spline and line hatch keeps knots weights and locus on DXF re
     requireReopenedHatch(reopened);
     RS_Hatch* read = firstHatch(reopened);
     CHECK(countHatchEdges(*read, RS2::EntityLine) == 1);
-    CHECK((countHatchEdges(*read, RS2::EntitySpline) +
-           countHatchEdges(*read, RS2::EntitySplinePoints)) == 1);
+    CHECK(countHatchEdges(*read, RS2::EntitySpline) == 1);
+    CHECK(countHatchEdges(*read, RS2::EntitySplinePoints) == 0);
+    RS_Spline* restored = firstSpline(*read);
+    REQUIRE(restored);
+    requireSplineSource(*restored, *source);
     CHECK_FALSE(splineClosed(*read));
     CHECK(nearestStrokeDistance(*read, locus) <= 1e-3);
+}
+
+TEST_CASE("A rectangle island in one source container exports two loops and reopens from DXF",
+          "[hatch][h3][dxf][island]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    auto graphic = solidGraphic();
+    RS_Hatch* hatch = addSolidHatch(*graphic);
+    addIslandBoundary(*hatch, 0, 0, 6, 6, 2, 2, 4, 4);
+    hatch->update();
+    REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    CHECK(sourceLoops(*hatch).size() == 1);
+    CHECK(hatch->countAllLoops() == 2);
+    CHECK(hatch->getTotalArea() == Catch::Approx(32.0).margin(1e-9));
+
+    const auto exported = hatch->exportLoops();
+    REQUIRE(exported.size() == 2);
+    CHECK(countAtomic(*exported[0].edges, RS2::EntityLine) == 4);
+    CHECK(countAtomic(*exported[1].edges, RS2::EntityLine) == 4);
+
+    lc::test::OutputDirectory out("h3_island_dxf");
+    const auto file = out.file("island.dxf");
+    REQUIRE(lc::test::exportDrawing(*graphic, file, RS2::FormatDXFRW2013));
+    const auto records = lc::test::dxfRecords(file, "HATCH");
+    REQUIRE(records.size() == 1);
+    CHECK(records.front().own(91) == std::vector<std::string>{"2"});
+    CHECK(records.front().own(72).size() == 8);
+
+    RS_Graphic reopened;
+    REQUIRE(lc::test::importDrawing(reopened, file, RS2::FormatDXFRW));
+    requireReopenedHatch(reopened);
+    RS_Hatch* read = firstHatch(reopened);
+    CHECK(read->countAllLoops() == 2);
+    CHECK(sourceLoops(*read).size() == 2);
+    CHECK(countHatchEdges(*read, RS2::EntityLine) == 8);
+    CHECK(read->getTotalArea() == Catch::Approx(32.0).margin(1e-6));
 }
 
 TEST_CASE("A hatch with a hole keeps both loops on DXF reopen",
@@ -435,8 +538,18 @@ TEST_CASE("Two spline loops keep independent loci knots and periodic flags on DX
     REQUIRE(ratHatch);
     CHECK(polyHatch->countAllLoops() == 2);
     CHECK(ratHatch->countAllLoops() == 2);
-    const RS_Vector polyLocus = splineSample(*polyHatch, 0.25);
-    const RS_Vector ratLocus = splineSample(*ratHatch, 0.25);
+    RS_Spline* polyOuter = splineOfDegree(*polyHatch, 3);
+    RS_Spline* polyHole = splineOfDegree(*polyHatch, 2);
+    RS_Spline* ratOuter = splineOfDegree(*ratHatch, 3);
+    RS_Spline* ratHole = splineOfDegree(*ratHatch, 2);
+    REQUIRE(polyOuter);
+    REQUIRE(polyHole);
+    REQUIRE(ratOuter);
+    REQUIRE(ratHole);
+    const RS_Vector polyLocus = splineStrokeOf(*polyOuter)[
+        splineStrokeOf(*polyOuter).size() / 4];
+    const RS_Vector ratLocus = splineStrokeOf(*ratOuter)[
+        splineStrokeOf(*ratOuter).size() / 4];
     CHECK(polyLocus.distanceTo(ratLocus) > 1e-6);
 
     lc::test::OutputDirectory out("h3_two_splines_dxf");
@@ -473,13 +586,29 @@ TEST_CASE("Two spline loops keep independent loci knots and periodic flags on DX
     RS_Hatch* ratRead = firstHatch(ratReopened);
     CHECK(polyRead->countAllLoops() == 2);
     CHECK(ratRead->countAllLoops() == 2);
+    CHECK(countHatchEdges(*polyRead, RS2::EntitySpline) == 2);
+    CHECK(countHatchEdges(*ratRead, RS2::EntitySpline) == 2);
+    CHECK(countHatchEdges(*polyRead, RS2::EntitySplinePoints) == 0);
+    CHECK(countHatchEdges(*ratRead, RS2::EntitySplinePoints) == 0);
+    RS_Spline* polyOuterRead = splineOfDegree(*polyRead, 3);
+    RS_Spline* polyHoleRead = splineOfDegree(*polyRead, 2);
+    RS_Spline* ratOuterRead = splineOfDegree(*ratRead, 3);
+    RS_Spline* ratHoleRead = splineOfDegree(*ratRead, 2);
+    REQUIRE(polyOuterRead);
+    REQUIRE(polyHoleRead);
+    REQUIRE(ratOuterRead);
+    REQUIRE(ratHoleRead);
+    requireSplineSource(*polyOuterRead, *polyOuter);
+    requireSplineSource(*polyHoleRead, *polyHole);
+    requireSplineSource(*ratOuterRead, *ratOuter);
+    requireSplineSource(*ratHoleRead, *ratHole);
     CHECK(splineClosed(*polyRead));
     CHECK(splineClosed(*ratRead));
-    CHECK(nearestStrokeDistance(*polyRead, polyLocus) <= 5e-2);
-    CHECK(nearestStrokeDistance(*ratRead, ratLocus) <= 5e-2);
+    CHECK(nearestStrokeDistanceOf(*polyOuterRead, polyLocus) <= 5e-2);
+    CHECK(nearestStrokeDistanceOf(*ratOuterRead, ratLocus) <= 5e-2);
     CHECK(polyLocus.distanceTo(ratLocus) > 1e-6);
-    CHECK(nearestStrokeDistance(*polyRead, ratLocus) > 1e-3);
-    CHECK(nearestStrokeDistance(*ratRead, polyLocus) > 1e-3);
+    CHECK(nearestStrokeDistanceOf(*polyOuterRead, ratLocus) > 1e-3);
+    CHECK(nearestStrokeDistanceOf(*ratOuterRead, polyLocus) > 1e-3);
 }
 
 TEST_CASE("A cloned mixed hatch still reopens from DXF",
@@ -492,7 +621,7 @@ TEST_CASE("A cloned mixed hatch still reopens from DXF",
     RS_SplineData data(2, false);
     data.controlPoints = {{0.0, 0.0}, {2.0, 4.0}, {4.0, 0.0}};
     data.knotslist = {0.0, 0.0, 0.0, 1.0, 1.0, 1.0};
-    data.weights = {1.0, 1.0, 1.0};
+    data.weights = {1.0, 2.5, 1.0};
     loop->addEntity(new RS_Spline(loop, data));
     loop->addEntity(new RS_Line(loop, {4.0, 0.0}, {0.0, 0.0}));
     hatch->addEntity(loop);
@@ -514,8 +643,9 @@ TEST_CASE("A cloned mixed hatch still reopens from DXF",
     requireReopenedHatch(reopened);
     RS_Hatch* read = firstHatch(reopened);
     CHECK(countHatchEdges(*read, RS2::EntityLine) == 1);
-    CHECK((countHatchEdges(*read, RS2::EntitySpline) +
-           countHatchEdges(*read, RS2::EntitySplinePoints)) == 1);
+    CHECK(countHatchEdges(*read, RS2::EntitySpline) == 1);
+    CHECK(countHatchEdges(*read, RS2::EntitySplinePoints) == 0);
+    REQUIRE(firstSpline(*read));
 }
 
 TEST_CASE("A moved mixed hatch still reopens from DXF",
@@ -615,12 +745,14 @@ TEST_CASE("A mixed spline and line hatch keeps knots weights and locus on DWG re
     RS_SplineData data(2, false);
     data.controlPoints = {{0.0, 0.0}, {2.0, 4.0}, {4.0, 0.0}};
     data.knotslist = {0.0, 0.0, 0.0, 1.0, 1.0, 1.0};
-    data.weights = {1.0, 1.0, 1.0};
+    data.weights = {1.0, 2.5, 1.0};
     loop->addEntity(new RS_Spline(loop, data));
     loop->addEntity(new RS_Line(loop, {4.0, 0.0}, {0.0, 0.0}));
     hatch->addEntity(loop);
     hatch->update();
     REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    RS_Spline* source = firstSpline(*hatch);
+    REQUIRE(source);
     const RS_Vector locus = splineSample(*hatch, 0.5);
 
     lc::test::OutputDirectory out("h3_spline_line_dwg");
@@ -650,16 +782,60 @@ TEST_CASE("A mixed spline and line hatch keeps knots weights and locus on DWG re
     REQUIRE(spline->controllist.size() == 3);
     CHECK(spline->knotslist[0] == Catch::Approx(0.0));
     CHECK(spline->knotslist[5] == Catch::Approx(1.0));
+    const bool fileWeights =
+        spline->weightlist.size() == 3 ||
+        (spline->controllist.size() == 3 && spline->controllist[1] &&
+         spline->controllist[1]->z == Catch::Approx(2.5));
+    CHECK(fileWeights);
 
     RS_Graphic reopened;
     REQUIRE(lc::test::importDrawing(reopened, file, RS2::FormatDWG));
     requireReopenedHatch(reopened);
     RS_Hatch* read = firstHatch(reopened);
     CHECK(countHatchEdges(*read, RS2::EntityLine) == 1);
-    CHECK((countHatchEdges(*read, RS2::EntitySpline) +
-           countHatchEdges(*read, RS2::EntitySplinePoints)) == 1);
+    CHECK(countHatchEdges(*read, RS2::EntitySpline) == 1);
+    CHECK(countHatchEdges(*read, RS2::EntitySplinePoints) == 0);
+    RS_Spline* restored = firstSpline(*read);
+    REQUIRE(restored);
+    requireSplineSource(*restored, *source);
     CHECK_FALSE(splineClosed(*read));
     CHECK(nearestStrokeDistance(*read, locus) <= 1e-3);
+}
+
+TEST_CASE("A rectangle island in one source container exports two loops and reopens from DWG",
+          "[hatch][h3][dwg][island]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    auto graphic = solidGraphic();
+    RS_Hatch* hatch = addSolidHatch(*graphic);
+    addIslandBoundary(*hatch, 0, 0, 6, 6, 2, 2, 4, 4);
+    hatch->update();
+    REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    CHECK(sourceLoops(*hatch).size() == 1);
+    CHECK(hatch->countAllLoops() == 2);
+
+    const auto exported = hatch->exportLoops();
+    REQUIRE(exported.size() == 2);
+    CHECK(countAtomic(*exported[0].edges, RS2::EntityLine) == 4);
+    CHECK(countAtomic(*exported[1].edges, RS2::EntityLine) == 4);
+
+    lc::test::OutputDirectory out("h3_island_dwg");
+    const auto file = out.file("island.dwg");
+    REQUIRE(lc::test::exportDrawing(*graphic, file, RS2::FormatDWG2013));
+
+    HatchCapture capture;
+    dwgR reader(file.string().c_str());
+    REQUIRE(reader.read(&capture, true));
+    REQUIRE(capture.hatchCount == 1);
+    CHECK(capture.hatch.looplist.size() == 2);
+
+    RS_Graphic reopened;
+    REQUIRE(lc::test::importDrawing(reopened, file, RS2::FormatDWG));
+    requireReopenedHatch(reopened);
+    RS_Hatch* read = firstHatch(reopened);
+    CHECK(read->countAllLoops() == 2);
+    CHECK(countHatchEdges(*read, RS2::EntityLine) == 8);
+    CHECK(read->getTotalArea() == Catch::Approx(32.0).margin(1e-6));
 }
 
 TEST_CASE("A hatch with a hole keeps both loops on DWG reopen",
@@ -717,8 +893,22 @@ TEST_CASE("Two spline loops keep independent loci and periodic flags on DWG reop
     };
     auto polynomial = makeDrawing({});
     auto rational = makeDrawing({1.0, 0.5, 1.0, 2.0});
-    const RS_Vector polyLocus = splineSample(*firstHatch(*polynomial), 0.25);
-    const RS_Vector ratLocus = splineSample(*firstHatch(*rational), 0.25);
+    RS_Hatch* polyHatch = firstHatch(*polynomial);
+    RS_Hatch* ratHatch = firstHatch(*rational);
+    REQUIRE(polyHatch);
+    REQUIRE(ratHatch);
+    RS_Spline* polyOuter = splineOfDegree(*polyHatch, 3);
+    RS_Spline* polyHole = splineOfDegree(*polyHatch, 2);
+    RS_Spline* ratOuter = splineOfDegree(*ratHatch, 3);
+    RS_Spline* ratHole = splineOfDegree(*ratHatch, 2);
+    REQUIRE(polyOuter);
+    REQUIRE(polyHole);
+    REQUIRE(ratOuter);
+    REQUIRE(ratHole);
+    const RS_Vector polyLocus = splineStrokeOf(*polyOuter)[
+        splineStrokeOf(*polyOuter).size() / 4];
+    const RS_Vector ratLocus = splineStrokeOf(*ratOuter)[
+        splineStrokeOf(*ratOuter).size() / 4];
 
     lc::test::OutputDirectory out("h3_two_splines_dwg");
     const auto polyFile = out.file("poly.dwg");
@@ -756,14 +946,32 @@ TEST_CASE("Two spline loops keep independent loci and periodic flags on DWG reop
     REQUIRE(lc::test::importDrawing(ratReopened, ratFile, RS2::FormatDWG));
     requireReopenedHatch(polyReopened);
     requireReopenedHatch(ratReopened);
-    CHECK(firstHatch(polyReopened)->countAllLoops() == 2);
-    CHECK(firstHatch(ratReopened)->countAllLoops() == 2);
-    CHECK(splineClosed(*firstHatch(polyReopened)));
-    CHECK(splineClosed(*firstHatch(ratReopened)));
-    CHECK(nearestStrokeDistance(*firstHatch(polyReopened), polyLocus) <= 5e-2);
-    CHECK(nearestStrokeDistance(*firstHatch(ratReopened), ratLocus) <= 5e-2);
+    RS_Hatch* polyRead = firstHatch(polyReopened);
+    RS_Hatch* ratRead = firstHatch(ratReopened);
+    CHECK(polyRead->countAllLoops() == 2);
+    CHECK(ratRead->countAllLoops() == 2);
+    CHECK(countHatchEdges(*polyRead, RS2::EntitySpline) == 2);
+    CHECK(countHatchEdges(*ratRead, RS2::EntitySpline) == 2);
+    CHECK(countHatchEdges(*polyRead, RS2::EntitySplinePoints) == 0);
+    CHECK(countHatchEdges(*ratRead, RS2::EntitySplinePoints) == 0);
+    RS_Spline* polyOuterRead = splineOfDegree(*polyRead, 3);
+    RS_Spline* polyHoleRead = splineOfDegree(*polyRead, 2);
+    RS_Spline* ratOuterRead = splineOfDegree(*ratRead, 3);
+    RS_Spline* ratHoleRead = splineOfDegree(*ratRead, 2);
+    REQUIRE(polyOuterRead);
+    REQUIRE(polyHoleRead);
+    REQUIRE(ratOuterRead);
+    REQUIRE(ratHoleRead);
+    requireSplineSource(*polyOuterRead, *polyOuter);
+    requireSplineSource(*polyHoleRead, *polyHole);
+    requireSplineSource(*ratOuterRead, *ratOuter);
+    requireSplineSource(*ratHoleRead, *ratHole);
+    CHECK(splineClosed(*polyRead));
+    CHECK(splineClosed(*ratRead));
+    CHECK(nearestStrokeDistanceOf(*polyOuterRead, polyLocus) <= 5e-2);
+    CHECK(nearestStrokeDistanceOf(*ratOuterRead, ratLocus) <= 5e-2);
     CHECK(polyLocus.distanceTo(ratLocus) > 1e-6);
-    CHECK(nearestStrokeDistance(*firstHatch(polyReopened), ratLocus) > 1e-3);
-    CHECK(nearestStrokeDistance(*firstHatch(ratReopened), polyLocus) > 1e-3);
+    CHECK(nearestStrokeDistanceOf(*polyOuterRead, ratLocus) > 1e-3);
+    CHECK(nearestStrokeDistanceOf(*ratOuterRead, polyLocus) > 1e-3);
 }
 #endif

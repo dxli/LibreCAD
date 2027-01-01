@@ -1306,6 +1306,46 @@ RS_FilterDXFRW::buildHatchSplineEdge(RS_EntityContainer *hatchLoop,
   return new LC_SplinePoints(hatchLoop, std::move(sd));
 }
 
+RS_Entity *RS_FilterDXFRW::buildHatchSplineSource(RS_EntityContainer *hatchLoop,
+                                                 const DRW_Spline *s) {
+  if (s == nullptr)
+    return nullptr;
+  if (s->degree < 1 || s->degree > 3) {
+    RS_DEBUG->print(RS_Debug::D_WARNING,
+                    "buildHatchSplineSource: unsupported degree %d", s->degree);
+    return nullptr;
+  }
+  if (s->controllist.empty())
+    return buildHatchSplineEdge(hatchLoop, s);
+
+  const bool isRational = (s->flags & 0x4) != 0;
+  std::vector<double> weights;
+  weights.reserve(s->controllist.size());
+  for (size_t i = 0; i < s->controllist.size(); ++i) {
+    const auto &cp = s->controllist[i];
+    double w = 1.0;
+    if (isRational && cp) {
+      if (i < s->weightlist.size())
+        w = s->weightlist[i];
+      else
+        w = cp->z;
+    }
+    weights.push_back(w);
+  }
+
+  std::unique_ptr<RS_Spline> spline = makeSplineFromDrw(hatchLoop, *s, weights);
+  if (!spline || !spline->validate()) {
+    RS_DEBUG->print(RS_Debug::D_WARNING,
+                    "buildHatchSplineSource: spline source was not restored");
+    return nullptr;
+  }
+  spline->setParent(hatchLoop);
+  RS_SplineData &kept = static_cast<RS_Spline *>(spline.get())->getData();
+  kept.m_closedFlag = (s->flags & 0x1) != 0;
+  kept.m_periodicFlag = (s->flags & 0x2) != 0;
+  return spline.release();
+}
+
 /**
  * Snap LC_SplinePoints endpoints inside hatchLoop to neighboring line-like
  * edge endpoints when the gap is within 10× ENDPOINT_TOLERANCE (1e-7) but
@@ -1553,8 +1593,8 @@ bool RS_FilterDXFRW::addHatchBoundaryLoops(RS_Hatch &hatch,
           break;
         }
         case DRW::SPLINE: {
-          e = buildHatchSplineEdge(hatchLoop,
-                                   static_cast<DRW_Spline *>(ent.get()));
+          e = buildHatchSplineSource(hatchLoop,
+                                     static_cast<DRW_Spline *>(ent.get()));
           break;
         }
         default:

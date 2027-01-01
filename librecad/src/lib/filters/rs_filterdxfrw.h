@@ -2397,6 +2397,14 @@ public:
   static LC_SplinePoints *buildHatchSplineEdge(RS_EntityContainer *hatchLoop,
                                                const DRW_Spline *s);
 
+  /** Restore the hatch spline source carried by a DRW_Spline edge.
+   *  Control-net edges become an RS_Spline with the file degree, knots,
+   *  weights, closed or periodic flag, and control order. Fit-point-only
+   *  edges stay LC_SplinePoints. Returns nullptr on degenerate or
+   *  unsupported input. */
+  static RS_Entity *buildHatchSplineSource(RS_EntityContainer *hatchLoop,
+                                           const DRW_Spline *s);
+
   /** Snap LC_SplinePoints endpoints inside hatchLoop to neighboring
    *  line-like edge endpoints when within 10× ENDPOINT_TOLERANCE.
    *  Counters boundary-stream float drift in mixed loops. */
