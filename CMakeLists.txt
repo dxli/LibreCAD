@@ -1074,6 +1074,7 @@ set (SHARED_SOURCES
      librecad/src/lib/engine/document/entities/rs_solid.cpp
      librecad/src/lib/engine/document/entities/rs_solid.h
      librecad/src/lib/engine/document/entities/rs_spline.cpp
+     librecad/src/lib/engine/document/entities/rs_splineintersection.cpp
      librecad/src/lib/engine/document/entities/lc_splineevaluation.cpp
      librecad/src/lib/engine/document/entities/lc_splinedetail.h
      librecad/src/lib/engine/document/entities/rs_spline.h
@@ -2874,6 +2875,7 @@ if (BUILD_TESTS)
         librecad/src/lib/engine/document/entities/tests/lc_ellipse_nearest_dist_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_ellipse_axis_swap_tests.cpp
         librecad/src/lib/engine/document/entities/tests/rs_spline_tests.cpp
+        librecad/src/lib/engine/document/entities/tests/rs_spline_intersection_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_spline_fitpoints_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_spline_move_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_splinepoints_tests.cpp
