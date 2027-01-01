@@ -94,7 +94,7 @@ scaled witnesses where the operation or changed code makes them meaningful.
 | Properties and source choice | `librecad_offset_properties_dialog_tests` and `librecad_offset_properties_sheet_tests`. Source family selection/highlight, staged single and batch edits, and acceptance or refusal with undo behavior. | §4 checks placeholders, keyboard/compact layout, drawing selection, representative family changes and rollback in the packaged app. |
 | Restore Original | `lc_action_offsetcurve_restoreoriginal.cpp` and its registered tests. Restores a fresh entity from the embedded source with an independent undoable insertion. | §4 records restored type, location, attributes and undo/redo followed by Save As and reopen. |
 | Trim and Trim Two | `librecad_offset_trim_tests` for actions and `librecad_offset_source_persistence_tests` for typed sources and saved fragments. Both-operand profiles 19 and 44 are already implemented. | §4 dispositions the old intermittent results and checks plain fragments and atomic undo in the packaged app. §5 reruns invalidated or required candidate rows. |
-| Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` exercises painter paths, pattern and hatch use of displayed geometry. Output can remain usable as ordinary geometry without an editable definition. | S1–S3 cover their recorded spline cases. Close-knot is recorded on `cursor/offset-close-knot-spline-4f9f` and stays uncredited. Hatch topology and tiny closed-polyline reopen remain open. §§4–5 compare actual viewport and exported geometry after shared-path changes. |
+| Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` exercises painter paths, pattern and hatch use of displayed geometry. Output can remain usable as ordinary geometry without an editable definition. | S1–S3 cover their recorded spline cases. Close-knot is recorded on `cursor/offset-close-knot-spline-4f9f` and stays uncredited. Tiny closed-polyline reopen is recorded on `cursor/offset-tiny-closed-polyline-4f9f` and stays uncredited. Hatch topology remains open. §§4–5 compare actual viewport and exported geometry after shared-path changes. |
 | File and worker interoperability | The app saves supported native carriers when admitted, and ordinary geometry otherwise. The focused source persistence test target, worker request/result/client targets, and independent fixture corpus cover different layers. | §1 covers cross-platform cache selection. §2 covers mixed fit data and persistence. §§4–5 check independent readers, relocation and installed runtime. |
 
 Do not infer feature coverage from worker capability alone. For a changed row,
@@ -478,6 +478,77 @@ Hatch `[h3]` and `[h5]` counts match the verified no-DWG head. The
 shared importer still drops a nonzero closed-polyline edge of length
 `<= 1e-4`. AutoCAD, U3 and F2/F3 remain open. Coordinator
 verification is required before any close-knot credit.
+
+Tiny closed-polyline receipt on `cursor/offset-tiny-closed-polyline-4f9f`,
+from verified close-knot head `9086457a2d70a770237ce75f52095c952dfbefba`.
+Implementation and tests are
+`7d3fd722f39e81c58874e88d1a83f29109d9b68d`. This receipt does not
+credit close-knot, H, H5, or any earlier branch. Plan totals stay
+H 0/5, D 0/8, 26/63 milestones and 7/21 gates.
+
+On the parent head, `[tiny-closed]` failed before any production
+change. `RS_Polyline::endPolyline` added the closing entity only when
+`vertex->getLength() > 1.0E-4`. Construction of vertices `(0,0)`,
+`(1,0)`, `(1,1)`, `(5e-5, 0)` produced `count == 3`. DXF R2018 export
+of that polyline wrote three LWPOLYLINE vertices and reopened with
+count 3. LWPOLYLINE import of the four-vertex closed file also
+produced count 3, because `addLWPolyline` calls `appendVertexs` and
+that ends in `endPolyline`. The run stopped at 4 cases, 1 passed, 3
+failed, 21 assertions, 18 passed, 3 failed.
+
+Legacy closed POLYLINE import constructs the polyline already closed,
+adds each wrap-around segment through `addVertex`, and then sets
+`FlagClosed` without a final `endPolyline`. Because the polyline is
+already closed, each `addVertex` still calls `endPolyline`. The
+before-fix import case aborted on the LWPOLYLINE assertion before the
+legacy check. DXF R2018 export writes LWPOLYLINE, so reopen of either
+source goes back through the LWPOLYLINE importer.
+
+A zero-only test (`length > 0`) or raw endpoint inequality would keep
+a one-ULP gap as a leftover closing edge. The old `1e-4` cutoff
+dropped both that gap and an authored `5e-5` edge. The current head
+omits the closing edge only when its length is at most
+`max(RS_TOLERANCE, 64 * epsilon * coordinate scale)`. At the roundoff
+fixture near `(1, 2)`, a one-ULP gap is about `2e-16` and stays below
+`RS_TOLERANCE` (`1e-10`). The authored `5e-5` edge stays above that
+bound. An exact repeated start still has length 0, adds no edge, and
+does not leak.
+
+The same authored edge survives clone, a far-vertex edit, a move of
+the tiny last vertex, nonuniform scale `(2, 0.5)`, LWPOLYLINE import,
+legacy POLYLINE import, and DXF export/reopen. Moving that tiny last
+vertex also required `RS_Line::moveRef` and `RS_Polyline::moveRef` to
+stop treating the other end, `5e-5` away, as the same grip. The
+explode case "Closed spline points explode preserves its closing
+edge" now reopens the `1e-5` closed polyline with the same segment
+count and closed flag.
+
+| Command | Cases | Result | Assertions |
+| --- | --- | --- | --- |
+| `./build/librecad_tests "[tiny-closed]"` | 4 | 4 passed | 55 |
+| `./build/librecad_tests "[polyline][closing]"` | 7 | 7 passed | 69 |
+| `./build/librecad_tests "[polyline]"` | 149 | 148 passed, 1 skipped | 1195028 |
+| explode closing edge, tests and creation-action | 1 / 1 | passed | 533 / 533 |
+| `./build/librecad_tests "[close-knot]"` | 5 | 5 passed | 284 |
+| `./build/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+| `./build/librecad_dxf_closed_spline_tests "[close-knot]"` | 1 | 1 passed | 106 |
+| `./build/librecad_spline_mirror_tests` | 105 | 105 passed | 8312 |
+| `./build/librecad_hatch_tests` | 341 | 339 passed, 2 skipped | 159014 |
+| `./build/librecad_hatch_tests "[h3]"` | 15 | 15 passed | 826 |
+| `./build/librecad_hatch_tests "[h5]"` | 7 | 6 passed, 1 skipped | 255 |
+| `./build/librecad_dxf_fast_tests` | 954 | 948 passed, 6 skipped | 109245 |
+| ASan `[tiny-closed]`, closing, explode tests and creation-action, close-knot | 4 / 7 / 1 / 1 / 5 / 3 / 1 | passed | 55 / 69 / 533 / 533 / 284 / 71 / 106 |
+| `./build-nodwg/librecad_hatch_tests` | 332 | 330 passed, 2 skipped | 154098 |
+| `./build-nodwg/librecad_hatch_tests "[h3]"` | 10 | 10 passed | 534 |
+| `./build-nodwg/librecad_hatch_tests "[h5]"` | 6 | 5 passed, 1 skipped | 105 |
+| `./build-nodwg/librecad_dxf_fast_tests` | 896 | 893 passed, 3 skipped | 57079 |
+| `./build-nodwg/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
+
+ASan runs used `ASAN_OPTIONS=detect_container_overflow=0`. Hatch
+`[h3]` and `[h5]` counts match the verified close-knot head.
+Close-knot stays recorded and uncredited. AutoCAD, U3 and F2/F3
+remain open. Coordinator verification is required before any tiny
+closed-polyline credit.
 
 ### Integration checks
 
