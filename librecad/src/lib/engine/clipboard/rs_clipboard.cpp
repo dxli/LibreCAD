@@ -28,6 +28,8 @@
 
 #include <iostream>
 
+#include "lc_dimstyleslist.h"
+#include "lc_textstylelist.h"
 #include "rs_graphic.h"
 
 RS_Clipboard::RS_Clipboard() : m_graphic{std::make_unique<RS_Graphic>()} {
@@ -58,6 +60,10 @@ void RS_Clipboard::clear() const {
     m_graphic->clearLayers();
     m_graphic->clearLineTypes();
     m_graphic->clearVariables();
+    // Each copy looks up destination styles on this graphic, so drop the
+    // styles published by the previous copy.
+    m_graphic->getDimStyleList()->replaceStyles({});
+    m_graphic->getTextStyleList()->clear();
 }
 
 void RS_Clipboard::addBlock(RS_Block* b) const {

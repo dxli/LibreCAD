@@ -96,7 +96,7 @@ bool isRetainedCopyDimension(const RS_Entity& entity) {
 }
 
 bool retainedResourcesAdmit(const LC_RetainedDimensionResources::Snapshot& snapshot) {
-    return snapshot || snapshot.refusal == LC_RetainedDimensionResources::Refusal::Unresolved;
+    return bool(snapshot);
 }
 
 std::unique_ptr<RS_Entity> cloneRetainedDimensionForCopy(
@@ -1366,7 +1366,7 @@ bool copyBlockWithBudget(const RS_Block* block, RS_Graphic* graphic, const unsig
 
 bool publishRetainedDimension(const RS_Dimension& source, RS_Graphic& sourceGraphic, RS_Graphic& destination) {
     auto snapshot = LC_RetainedDimensionResources::stage(source, sourceGraphic, &destination);
-    if (!snapshot) return retainedResourcesAdmit(snapshot);
+    if (!snapshot) return false;
     RS_Graphic& snap = *snapshot.graphic;
     if (const auto* styles = snap.getDimStyleList()) {
         for (auto* style : *styles->getStylesList()) {

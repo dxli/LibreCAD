@@ -42,8 +42,10 @@
 #include "lc_dimstyle.h"
 #include "lc_documentinvariants.h"
 #include "lc_dwgadvancedmetadata.h"
+#include "lc_filtertestsupport.h"
 #include "lc_linetype.h"
 #include "lc_linetypenames.h"
+#include "lc_sourcefonts.h"
 #include "rs_block.h"
 #include "rs_circle.h"
 #include "rs_clipboard.h"
@@ -1851,6 +1853,8 @@ TEST_CASE("Pasting into another drawing brings the line types it names", "[copy]
 // What travels is what the pasted entities, their layers and their blocks
 // name, as the writer finds names; the rest of the source's table stays.
 TEST_CASE("Only the line types the copied entities name are pasted", "[copy][paste][linetype]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::SourceFonts fonts;
     auto source = carriersDrawing();
     RS_Entity* dimension = addDimension(*source, "VENDOR_DIM");
     const auto pasted = [&](const QList<RS_Entity*>& entities, const Names& names, const Dashes& dashes) {

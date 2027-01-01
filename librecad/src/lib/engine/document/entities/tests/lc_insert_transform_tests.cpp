@@ -324,8 +324,13 @@ TEST_CASE("Disabled INSERT copy refuses an unresolvable cached layer before tran
 TEST_CASE("Disabled INSERT copy retains cached aligned dimensions without changing siblings",
           "[copy][insert][block-source][disabled-cache]") {
     REQUIRE(lc::test::application() != nullptr);
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::SourceFonts fonts;
     RS_Graphic drawing;
     drawing.initForNewDocument();
+    auto* dash = new LC_LineType("StaleDimensionDash");
+    dash->pattern = {2.5, -1};
+    REQUIRE(drawing.addLineType(dash));
     auto* block = new RS_Block(&drawing, RS_BlockData("DimensionCache", {0, 0}, false));
     drawing.addBlock(block);
     block->addEntity(new RS_Line(block, {0, 0}, {2, 0}));
@@ -366,6 +371,9 @@ TEST_CASE("Disabled INSERT copy retains a stale rendered aligned dimension",
     lc::test::SourceFonts sourceFonts;
     RS_Graphic drawing;
     drawing.initForNewDocument();
+    auto* dash = new LC_LineType("CachedOnlyDash");
+    dash->pattern = {2.5, -1};
+    REQUIRE(drawing.addLineType(dash));
     auto* block = new RS_Block(&drawing, RS_BlockData("RenderedDimCache", {0, 0}, false));
     drawing.addBlock(block);
     block->addEntity(new RS_Line(block, {0, 0}, {2, 0}));
@@ -482,6 +490,8 @@ TEST_CASE("Disabled INSERT copy retains a stale rendered aligned dimension",
 TEST_CASE("Disabled INSERT copies aligned and linear caches and refuses other subtypes",
           "[copy][insert][block-source][disabled-cache][dimension][characterization]") {
     REQUIRE(lc::test::application());
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::SourceFonts fonts;
     const std::vector<RS2::EntityType> expected{RS2::EntityDimAligned, RS2::EntityDimLinear,
         RS2::EntityDimAngular, RS2::EntityDimDiametric, RS2::EntityDimRadial,
         RS2::EntityDimOrdinate, RS2::EntityDimArc};

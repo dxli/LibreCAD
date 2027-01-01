@@ -302,6 +302,77 @@ TEST_CASE("Disabled radial cache refuses copy and a later line still copies",
     CHECK(clipboard->findBlock("RadialCache") == nullptr);
 }
 
+TEST_CASE("Unresolved dimension resources refuse copy and paste without publication",
+          "[copy][paste][dimension][d6]") {
+    REQUIRE(lc::test::application());
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::SourceFonts fonts;
+    Drawing source;
+    RS_DimensionData data;
+    data.definitionPoint = {0, 3};
+    data.middleOfText = {5, 3};
+    data.style = QStringLiteral("Standard");
+    data.text = QStringLiteral("<>");
+    data.m_dimStyleOverride = std::make_unique<LC_DimStyle>();
+    data.m_dimStyleOverride->arrowhead()->setSameBlockName(QStringLiteral("MissingArrow"));
+    auto* dimension = new RS_DimAligned(&source.m_graphic, data, {{0, 0}, {10, 0}});
+    source.m_graphic.addEntity(dimension);
+    dimension->update();
+    auto* sibling = new RS_Line(&source.m_graphic, {20, 0}, {21, 0});
+    source.m_graphic.addEntity(sibling);
+    source.m_graphic.select(QList<RS_Entity*>{dimension, sibling}, true);
+    QList<RS_Entity*> selection{dimension, sibling};
+    const auto copied = LC_CopyUtils::copy({0, 0}, selection, &source.m_graphic);
+    REQUIRE(copied.size() == 1);
+    CHECK(copied.front() == sibling);
+    CHECK(dimension->getDimStyleOverride()->arrowhead()->sameBlockName() == QStringLiteral("MissingArrow"));
+    auto* clipboard = RS_CLIPBOARD->getGraphic();
+    REQUIRE(clipboard);
+    REQUIRE(clipboard->count() == 1);
+    CHECK(clipboard->entityAt(0)->rtti() == RS2::EntityLine);
+    CHECK(clipboard->findBlock(QStringLiteral("MissingArrow")) == nullptr);
+    CHECK(clipboard->getDimStyleList()->findByName(QStringLiteral("MissingArrow")) == nullptr);
+
+    clipboard->clear();
+    clipboard->initForNewDocument();
+    data.m_dimStyleOverride = std::make_unique<LC_DimStyle>();
+    data.m_dimStyleOverride->arrowhead()->setSameBlockName(QStringLiteral("MissingArrow"));
+    auto* pastedSource = new RS_DimAligned(clipboard, data, {{0, 0}, {10, 0}});
+    clipboard->addEntity(pastedSource);
+    pastedSource->update();
+    Drawing destination;
+    const auto destStyles = destination.m_graphic.getDimStyleList()->size();
+    const auto destBlocks = destination.m_graphic.countBlocks();
+    destination.paste(LC_CopyUtils::RS_PasteData({0, 0}));
+    CHECK(destination.live(RS2::EntityDimAligned).empty());
+    CHECK(destination.m_graphic.getDimStyleList()->size() == destStyles);
+    CHECK(destination.m_graphic.countBlocks() == destBlocks);
+    CHECK(destination.m_graphic.findBlock(QStringLiteral("MissingArrow")) == nullptr);
+}
+
+TEST_CASE("A later copy does not keep dimension styles from the previous clipboard",
+          "[copy][dimension][d6]") {
+    REQUIRE(lc::test::application());
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::SourceFonts fonts;
+    Drawing first;
+    auto* named = new LC_DimStyle(QStringLiteral("Shop"));
+    named->text()->setStyle(QStringLiteral("Standard"));
+    first.m_graphic.getDimStyleList()->addDimStyle(named);
+    auto* shop = addAligned(first.m_graphic, {0, 0}, {10, 0}, {0, 3}, QStringLiteral("Shop"));
+    first.copy({shop}, {0, 0});
+    auto* clipboard = RS_CLIPBOARD->getGraphic();
+    REQUIRE(clipboard->getDimStyleList()->findByName(QStringLiteral("Shop")));
+
+    Drawing second;
+    auto* line = new RS_Line(&second.m_graphic, {0, 0}, {1, 0});
+    second.m_graphic.addEntity(line);
+    second.copy({line}, {0, 0});
+    REQUIRE(clipboard->count() == 1);
+    CHECK(clipboard->entityAt(0)->rtti() == RS2::EntityLine);
+    CHECK(clipboard->getDimStyleList()->findByName(QStringLiteral("Shop")) == nullptr);
+}
+
 TEST_CASE("Selected radial dimensions still copy by regeneration",
           "[copy][dimension][d6]") {
     REQUIRE(lc::test::application());
