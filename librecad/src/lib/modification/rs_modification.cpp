@@ -60,11 +60,16 @@
 #include "rs_layer.h"
 #include "rs_line.h"
 #include "rs_math.h"
+#include "rs_dialogfactory.h"
+#include "rs_dialogfactoryinterface.h"
+#include "rs_hatch.h"
 #include "rs_mtext.h"
 #include "rs_polyline.h"
 #include "rs_selection.h"
 #include "rs_settings.h"
 #include "rs_text.h"
+
+#include <QObject>
 
 #ifdef EMU_C99
 #include "emu_c99.h"
@@ -89,6 +94,48 @@ namespace {
             originals.removeAll(original);
             delete clone;
         }
+    }
+
+    bool hatchCopyAccepted(const RS_Entity& entity) {
+        if (entity.rtti() != RS2::EntityHatch)
+            return true;
+        const auto& hatch = static_cast<const RS_Hatch&>(entity);
+        if (!hatch.isUpdateEnabled())
+            return true;
+        switch (hatch.getUpdateError()) {
+        case RS_Hatch::HATCH_OK:
+        case RS_Hatch::HATCH_TOO_DENSE:
+        case RS_Hatch::HATCH_PATTERN_NOT_FOUND:
+        case RS_Hatch::HATCH_TOO_SMALL:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    void refuseHatchTransform(const bool preview, const RS_Entity* original) {
+        if (!preview && original != nullptr && original->rtti() == RS2::EntityHatch
+            && RS_DIALOGFACTORY != nullptr) {
+            RS_DIALOGFACTORY->commandMessage(
+                QObject::tr("Hatch transform refused."));
+        }
+    }
+
+    bool publishStagedCopies(LC_DocumentModificationBatch& ctx,
+                             QList<RS_Entity*>& originals,
+                             RS_Entity* original,
+                             std::vector<std::unique_ptr<RS_Entity>>& copies,
+                             const bool preview) {
+        for (auto& copy : copies) {
+            if (!copy || !acceptedInsertSourceEdit(*copy) || !hatchCopyAccepted(*copy)) {
+                originals.removeAll(original);
+                refuseHatchTransform(preview, original);
+                return false;
+            }
+        }
+        for (auto& copy : copies)
+            ctx += copy.release();
+        return true;
     }
 
     // RS_Modification::trim() replaces what it trims by a copy it adds to the document, which is right only for
@@ -1003,11 +1050,27 @@ void RS_Modification::move(const RS_MoveData& data, const QList<RS_Entity*>& ent
                            LC_DocumentModificationBatch& ctx) {
     const int numberOfCopies = data.obtainNumberOfCopies();
     QList<RS_Entity*> transformedOriginals = entitiesList;
+    bool refused = false;
     for (const auto e : entitiesList) {
-        // Create new entities
-        for (int num = 1; num <= numberOfCopies; num++) {
-            RS_Entity* clone = getTransformedClone(forPreviewOnly, e, {offsetTx::Step::move(data.offset * num)});
-            addTransformedCopy(ctx, transformedOriginals, e, clone);
+        std::vector<std::unique_ptr<RS_Entity>> copies;
+        bool accepted = e != nullptr;
+        for (int num = 1; accepted && num <= numberOfCopies; num++) {
+            std::unique_ptr<RS_Entity> clone{
+                getTransformedClone(forPreviewOnly, e, {offsetTx::Step::move(data.offset * num)})};
+            if (!clone || !acceptedInsertSourceEdit(*clone) || !hatchCopyAccepted(*clone))
+                accepted = false;
+            else
+                copies.push_back(std::move(clone));
+        }
+        if (!accepted) {
+            transformedOriginals.removeAll(e);
+            refuseHatchTransform(forPreviewOnly, e);
+            refused = true;
+            continue;
+        }
+        if (!publishStagedCopies(ctx, transformedOriginals, e, copies, forPreviewOnly)) {
+            refused = true;
+            continue;
         }
     }
 
@@ -1016,7 +1079,7 @@ void RS_Modification::move(const RS_MoveData& data, const QList<RS_Entity*>& ent
     }
     ctx.setActiveLayer = data.useCurrentLayer;
     ctx.setActivePen = data.useCurrentAttributes;
-    ctx.success = !transformedOriginals.isEmpty();
+    ctx.success = !refused && !entitiesList.isEmpty();
 }
 
 RS_Entity* RS_Modification::getClone(const bool forPreviewOnly, const RS_Entity* e) {
@@ -1117,8 +1180,12 @@ bool RS_Modification::rotate(const RS_RotateData& data, const QList<RS_Entity*>&
     // Create new entities
     const int numberOfCopies = data.obtainNumberOfCopies();
     QList<RS_Entity*> transformedOriginals = entitiesList;
+    bool refused = false;
+    bool anySucceeded = false;
     for (const auto e : entitiesList) {
-        for (int num = 1; num <= numberOfCopies; num++) {
+        std::vector<std::unique_ptr<RS_Entity>> copies;
+        bool accepted = e != nullptr;
+        for (int num = 1; accepted && num <= numberOfCopies; num++) {
             const double rotationAngle = data.angle * num;
             offsetTx::Steps steps{offsetTx::Step::rotate(data.center, rotationAngle)};
 
@@ -1138,19 +1205,29 @@ bool RS_Modification::rotate(const RS_RotateData& data, const QList<RS_Entity*>&
                 }
                 steps.append(offsetTx::Step::rotate(rotatedRefPoint, secondRotationAngle));
             }
-            RS_Entity* clone = getTransformedClone(forPreviewOnly, e, steps);
-            if (!clone) {
-                transformedOriginals.removeAll(e);
-                delete clone;
-                continue;
-            }
-            ctx += clone;
+            std::unique_ptr<RS_Entity> clone{getTransformedClone(forPreviewOnly, e, steps)};
+            if (!clone || !acceptedInsertSourceEdit(*clone) || !hatchCopyAccepted(*clone))
+                accepted = false;
+            else
+                copies.push_back(std::move(clone));
         }
+        if (!accepted) {
+            transformedOriginals.removeAll(e);
+            refuseHatchTransform(forPreviewOnly, e);
+            refused = true;
+            continue;
+        }
+        if (!publishStagedCopies(ctx, transformedOriginals, e, copies, forPreviewOnly)) {
+            refused = true;
+            continue;
+        }
+        anySucceeded = true;
     }
     if (!data.keepOriginals) {
         ctx -= transformedOriginals;
     }
-    return !transformedOriginals.isEmpty();
+    ctx.success = !refused && !entitiesList.isEmpty();
+    return anySucceeded || (!refused && !entitiesList.isEmpty());
 }
 
 /**
@@ -1256,25 +1333,42 @@ bool RS_Modification::rotate2(const RS_Rotate2Data& data, const QList<RS_Entity*
                               LC_DocumentModificationBatch& ctx) {
     const int numberOfCopies = data.obtainNumberOfCopies();
     QList<RS_Entity*> transformedOriginals = entitiesList;
+    bool refused = false;
+    bool anySucceeded = false;
 
-    // Create new entities
     for (const auto e : entitiesList) {
-        for (int num = 1; num <= numberOfCopies; num++) {
+        std::vector<std::unique_ptr<RS_Entity>> copies;
+        bool accepted = e != nullptr;
+        for (int num = 1; accepted && num <= numberOfCopies; num++) {
             const double angle1ForCopy = /*data.sameAngle1ForCopies ?  data.angle1 :*/ data.angle1 * num;
             const double angle2ForCopy = data.sameAngle2ForCopies ? data.angle2 : data.angle2 * num;
             RS_Vector center2 = data.center2;
             center2.rotate(data.center1, angle1ForCopy);
-            RS_Entity* clone = getTransformedClone(forPreviewOnly, e,
-                {offsetTx::Step::rotate(data.center1, angle1ForCopy), offsetTx::Step::rotate(center2, angle2ForCopy)});
-            if (!clone) { transformedOriginals.removeAll(e); continue; }
-            ctx += clone;
+            std::unique_ptr<RS_Entity> clone{getTransformedClone(forPreviewOnly, e,
+                {offsetTx::Step::rotate(data.center1, angle1ForCopy), offsetTx::Step::rotate(center2, angle2ForCopy)})};
+            if (!clone || !acceptedInsertSourceEdit(*clone) || !hatchCopyAccepted(*clone))
+                accepted = false;
+            else
+                copies.push_back(std::move(clone));
         }
+        if (!accepted) {
+            transformedOriginals.removeAll(e);
+            refuseHatchTransform(forPreviewOnly, e);
+            refused = true;
+            continue;
+        }
+        if (!publishStagedCopies(ctx, transformedOriginals, e, copies, forPreviewOnly)) {
+            refused = true;
+            continue;
+        }
+        anySucceeded = true;
     }
 
     if (!data.keepOriginals) {
         ctx -= transformedOriginals;
     }
-    return !transformedOriginals.isEmpty();
+    ctx.success = !refused && !entitiesList.isEmpty();
+    return anySucceeded || (!refused && !entitiesList.isEmpty());
 }
 
 /**
@@ -1284,23 +1378,40 @@ bool RS_Modification::moveRotate(const RS_MoveRotateData& data, const QList<RS_E
                                  LC_DocumentModificationBatch& ctx) {
     const int numberOfCopies = data.obtainNumberOfCopies();
     QList<RS_Entity*> transformedOriginals = entitiesList;
+    bool refused = false;
+    bool anySucceeded = false;
 
-    // Create new entities
     for (const auto entity : entitiesList) {
-        for (int num = 1; num <= numberOfCopies; ++num) {
+        std::vector<std::unique_ptr<RS_Entity>> copies;
+        bool accepted = entity != nullptr;
+        for (int num = 1; accepted && num <= numberOfCopies; ++num) {
             const RS_Vector& offset = data.offset * num;
             const double angleForCopy = data.sameAngleForCopies ? data.angle : data.angle * num;
-            RS_Entity* clone = getTransformedClone(forPreviewOnly, entity,
-                {offsetTx::Step::move(offset), offsetTx::Step::rotate(data.referencePoint + offset, angleForCopy)});
-            if (!clone) { transformedOriginals.removeAll(entity); continue; }
-            ctx += clone;
+            std::unique_ptr<RS_Entity> clone{getTransformedClone(forPreviewOnly, entity,
+                {offsetTx::Step::move(offset), offsetTx::Step::rotate(data.referencePoint + offset, angleForCopy)})};
+            if (!clone || !acceptedInsertSourceEdit(*clone) || !hatchCopyAccepted(*clone))
+                accepted = false;
+            else
+                copies.push_back(std::move(clone));
         }
+        if (!accepted) {
+            transformedOriginals.removeAll(entity);
+            refuseHatchTransform(forPreviewOnly, entity);
+            refused = true;
+            continue;
+        }
+        if (!publishStagedCopies(ctx, transformedOriginals, entity, copies, forPreviewOnly)) {
+            refused = true;
+            continue;
+        }
+        anySucceeded = true;
     }
 
     if (!data.keepOriginals) {
         ctx -= transformedOriginals;
     }
-    return !transformedOriginals.isEmpty();
+    ctx.success = !refused && !entitiesList.isEmpty();
+    return anySucceeded || (!refused && !entitiesList.isEmpty());
 }
 
 /**

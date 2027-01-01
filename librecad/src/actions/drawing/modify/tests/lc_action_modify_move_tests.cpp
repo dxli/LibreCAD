@@ -12,14 +12,18 @@
 **
 ******************************************************************************/
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QKeyEvent>
+
+#include <limits>
 
 #include "lc_action_modify_move.h"
 #include "lc_actiontestsupport.h"
 #include "lc_graphicviewport.h"
 #include "rs_circle.h"
+#include "rs_hatch.h"
 #include "rs_line.h"
 #include "rs_settings.h"
 
@@ -259,6 +263,70 @@ TEST_CASE("Move/Copy right button still goes back to the reference point before 
     REQUIRE(f.m_graphic.count() == 2);
     CHECK(f.source->isDeleted());
     CHECK(f.m_graphic.lastEntity()->getStartpoint().distanceTo(RS_Vector{12., 3.}) < 1e-9);
+}
+
+TEST_CASE("A successful hatch move updates selection and relative zero",
+          "[hatch][h4][move][action]") {
+    lc::test::ActionFixture<MoveAction> f;
+    auto* hatch = new RS_Hatch(&f.m_graphic, RS_HatchData(true, 1.0, 0.0, QStringLiteral("SOLID")));
+    auto* loop = new RS_EntityContainer(hatch);
+    loop->addEntity(new RS_Line(loop, {0.0, 0.0}, {4.0, 0.0}));
+    loop->addEntity(new RS_Line(loop, {4.0, 0.0}, {4.0, 3.0}));
+    loop->addEntity(new RS_Line(loop, {4.0, 3.0}, {0.0, 3.0}));
+    loop->addEntity(new RS_Line(loop, {0.0, 3.0}, {0.0, 0.0}));
+    hatch->addEntity(loop);
+    f.m_graphic.addEntity(hatch);
+    hatch->update();
+    REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    f.m_graphic.select(QList<RS_Entity*>{hatch});
+    f.m_action->init(0);
+    f.m_action->setKeepOriginals(true);
+    f.m_action->setUseCurrentLayer(false);
+    f.m_action->setUseCurrentAttributes(false);
+    f.m_action->click({0.0, 0.0});
+    f.m_action->click({5.0, 1.0});
+    CHECK(f.m_action->isFinished());
+    CHECK_FALSE(hatch->isDeleted());
+    REQUIRE(f.m_graphic.count() == 2);
+    RS_Hatch* copy = nullptr;
+    for (RS_Entity* entity : f.m_graphic) {
+        if (entity != hatch && entity->rtti() == RS2::EntityHatch)
+            copy = static_cast<RS_Hatch*>(entity);
+    }
+    REQUIRE(copy);
+    CHECK(copy->isSelected());
+    CHECK(copy->getMin().x == Catch::Approx(5.0).margin(1e-9));
+    CHECK(f.m_view.getViewPort()->getRelativeZero().distanceTo(RS_Vector{5.0, 1.0}) < 1e-9);
+}
+
+TEST_CASE("A refused hatch move keeps relative zero and does not report success",
+          "[hatch][h4][move][action]") {
+    lc::test::ActionFixture<MoveAction> f;
+    auto* hatch = new RS_Hatch(&f.m_graphic, RS_HatchData(true, 1.0, 0.0, QStringLiteral("SOLID")));
+    auto* loop = new RS_EntityContainer(hatch);
+    loop->addEntity(new RS_Line(loop, {0.0, 0.0}, {4.0, 0.0}));
+    loop->addEntity(new RS_Line(loop, {4.0, 0.0}, {4.0, 3.0}));
+    loop->addEntity(new RS_Line(loop, {4.0, 3.0}, {0.0, 3.0}));
+    loop->addEntity(new RS_Line(loop, {0.0, 3.0}, {0.0, 0.0}));
+    hatch->addEntity(loop);
+    f.m_graphic.addEntity(hatch);
+    hatch->update();
+    REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    f.m_graphic.select(QList<RS_Entity*>{hatch});
+    f.m_action->init(0);
+    f.m_action->setKeepOriginals(false);
+    f.m_action->setUseMultipleCopies(true);
+    f.m_action->setCopiesNumber(2);
+    f.m_action->setUseCurrentLayer(false);
+    f.m_action->setUseCurrentAttributes(false);
+    f.m_action->click({0.0, 0.0});
+    const RS_Vector zeroBefore = f.m_view.getViewPort()->getRelativeZero();
+    f.m_action->click({std::numeric_limits<double>::max(), 0.0});
+    CHECK_FALSE(hatch->isDeleted());
+    CHECK(f.m_graphic.count() == 1);
+    CHECK(f.m_view.getViewPort()->getRelativeZero().distanceTo(zeroBefore) < 1e-9);
+    CHECK(f.m_view.getViewPort()->getRelativeZero().distanceTo(
+              RS_Vector{std::numeric_limits<double>::max(), 0.0}) > 1.0);
 }
 
 TEST_CASE("Move/Copy Escape after Ctrl copies keeps the copies", "[modify][move][3171]") {

@@ -80,9 +80,9 @@ bool LC_ActionModifyMoveRotate::isInVisualSnapStatus(int status) {
 
 bool LC_ActionModifyMoveRotate::doTriggerModifications(LC_DocumentModificationBatch& ctx) {
     ctx.setActiveLayerAndPen(m_actionData->data.useCurrentLayer, m_actionData->data.useCurrentAttributes);
-    RS_Modification::moveRotate(m_actionData->data, m_selectedEntities, false, ctx);
+    const bool published = RS_Modification::moveRotate(m_actionData->data, m_selectedEntities, false, ctx);
     m_actionData->targetPoint = RS_Vector(false);
-    return true;
+    return published;
 }
 
 void LC_ActionModifyMoveRotate::doTriggerSelectionUpdate(const bool keepSelected, const LC_DocumentModificationBatch& ctx) {

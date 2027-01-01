@@ -1,11 +1,12 @@
 # Hatch boundary inventory
 
 This inventory records hatch source and topology after H1, DXF/DWG
-hatch import status after H2, and source-preserving export/reopen work
-for H3. H2 is implemented on `cursor/offset-hatch-import-4f9f`. H3 is
-in progress on `cursor/offset-hatch-reopen-4f9f`. It does not close H
-or advance H1–H5 credit. A passing subset of hatch cases is not H
-closure.
+hatch import status after H2, source-preserving export/reopen work
+for H3, and hatch transform/action work for H4. H2 is implemented on
+`cursor/offset-hatch-import-4f9f`. H3 is in progress on
+`cursor/offset-hatch-reopen-4f9f`. H4 is in progress on
+`cursor/offset-hatch-transform-4f9f`. It does not close H or advance
+H1–H5 credit. A passing subset of hatch cases is not H closure.
 
 H1 requires retained degree, knots, weights, periodicity, edge direction,
 full-multiplicity limits and source-to-loop association for multiple edges
@@ -150,8 +151,20 @@ chord.
   false reopens with the periodic flag set, because hatch export writes
   both bits. `isClosed()` stays true. The join rule is unchanged.
 
+## Transform and action
+
+H4 stages every requested move, rotate, rotate2 and moveRotate copy of
+one source before publication. A second-copy failure refuses that
+source, keeps the original in both keep-original modes, and reports
+the refusal on the command line. A successful independent sibling
+still publishes. Preview does not publish a refused copy. Dense,
+missing-pattern and disabled-update hatches remain movable. Mirror and
+stretch stay on their own paths. Move does not change relative zero or
+report success when the hatch transform fails.
+
 H remains open. Closed-spline source retention, rectangle joins, hatch
-import refusal and source-preserving reopen cases do not close H1–H5.
+import refusal, source-preserving reopen cases and staged hatch
+transforms do not close H1–H5.
 
 ## Qualification receipt
 

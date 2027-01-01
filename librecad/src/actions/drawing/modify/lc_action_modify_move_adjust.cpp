@@ -50,7 +50,7 @@ bool LC_ActionModifyMoveAdjust::doTriggerModifications(LC_DocumentModificationBa
 
     RS_Modification::move(m_moveData, m_selectedEntities, false, ctx);
     ctx.dontSetActiveLayerAndPen();
-    return true;
+    return ctx.success || !ctx.entitiesToAdd.isEmpty();
 }
 
 void LC_ActionModifyMoveAdjust::doTriggerSelectionUpdate([[maybe_unused]]bool keepSelected, const LC_DocumentModificationBatch& ctx) {

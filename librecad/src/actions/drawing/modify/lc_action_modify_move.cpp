@@ -80,10 +80,11 @@ bool LC_ActionModifyMove::doTriggerModifications(LC_DocumentModificationBatch& c
     }
     else {
         RS_Modification::move(moveData, m_selectedEntities, false, ctx);
-        moveRelativeZero(m_actionData->targetPoint);
+        if (ctx.success)
+            moveRelativeZero(m_actionData->targetPoint);
     }
     ctx.setActiveLayerAndPen(moveData.useCurrentLayer, moveData.useCurrentAttributes);
-    return true;
+    return ctx.success || !ctx.entitiesToAdd.isEmpty();
 }
 
 void LC_ActionModifyMove::doTriggerSelectionUpdate(const bool keepSelected, const LC_DocumentModificationBatch& ctx) {

@@ -1235,6 +1235,25 @@ void RS_Hatch::setAngle(double angle) {
     m_needOptimization = true;
 }
 
+namespace {
+bool hatchTransformAccepted(const RS_Hatch& hatch) {
+    // Dense, missing-pattern and disabled-update hatches keep their
+    // compatibility state. An invalid contour after an enabled update
+    // refuses the staged copy.
+    if (!hatch.isUpdateEnabled())
+        return true;
+    switch (hatch.getUpdateError()) {
+    case RS_Hatch::HATCH_OK:
+    case RS_Hatch::HATCH_TOO_DENSE:
+    case RS_Hatch::HATCH_PATTERN_NOT_FOUND:
+    case RS_Hatch::HATCH_TOO_SMALL:
+        return true;
+    default:
+        return false;
+    }
+}
+}
+
 void RS_Hatch::move(const RS_Vector& offset) {
     m_needOptimization = true;
     for(RS_Entity* en: std::as_const(*this)) {
@@ -1252,7 +1271,7 @@ bool RS_Hatch::moveStaged(const std::function<bool(RS_Entity&)>& moveLoop) {
     }
     m_needOptimization = true;
     update();
-    return true;
+    return hatchTransformAccepted(*this);
 }
 
 void RS_Hatch::rotate(const RS_Vector& center, const double angle) {
@@ -1279,7 +1298,7 @@ bool RS_Hatch::rotateStaged(const RS_Vector& angleVector,
     m_needOptimization = true;
     m_data.angle = RS_Math::correctAngle(m_data.angle + angleVector.angle());
     update();
-    return true;
+    return hatchTransformAccepted(*this);
 }
 
 void RS_Hatch::scale(const RS_Vector& center, const RS_Vector& factor) {

@@ -117,9 +117,11 @@ void LC_ActionModifyRotate::onSelectionCompleted(const bool singleEntity, const 
 }
 
 bool LC_ActionModifyRotate::doTriggerModifications(LC_DocumentModificationBatch& ctx) {
-    moveRelativeZero(m_rotateData->center);
     ctx.setActiveLayerAndPen(m_rotateData->useCurrentLayer, m_rotateData->useCurrentAttributes);
-    return RS_Modification::rotate(*m_rotateData, m_selectedEntities, false, ctx);
+    const bool published = RS_Modification::rotate(*m_rotateData, m_selectedEntities, false, ctx);
+    if (ctx.success)
+        moveRelativeZero(m_rotateData->center);
+    return published;
 }
 
 void LC_ActionModifyRotate::doTriggerSelectionUpdate(const bool keepSelected, const LC_DocumentModificationBatch& ctx) {
