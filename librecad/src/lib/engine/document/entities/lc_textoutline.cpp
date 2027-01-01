@@ -212,8 +212,8 @@ LC_TextOutline::Result LC_TextOutline::build(const LC_OpenTypeFont::Outline &out
         polyline->setLayer(nullptr);
         for (const auto &point : points) polyline->addVertex(RS_Vector(point));
         for (const auto *segment : *polyline) segment->setPen(RS_Pen(RS2::FlagInvalid));
-        // The closing edge was emitted explicitly, avoiding endPolyline's
-        // legacy 1e-4 closing-edge threshold even for tiny glyph contours.
+        // The closing edge was emitted explicitly. setClosed then finds a
+        // zero-length gap back to the start and adds no second edge.
         polyline->setClosed(true);
         result.geometry->addEntity(polyline.release());
     }

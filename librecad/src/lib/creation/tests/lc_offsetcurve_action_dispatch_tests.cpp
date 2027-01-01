@@ -1392,9 +1392,6 @@ TEST_CASE("Closed spline points explode preserves its closing edge", "[spline][e
         auto* made=dynamic_cast<RS_Polyline*>(drawing.graphic.last()); REQUIRE(made);
         REQUIRE(made->isClosed()); REQUIRE(made->count()==previewPolyline->count());
         sameGeometry(*made,*previewPolyline);
-        // Tiny closed-polyline reopen is separately tracked: the shared
-        // importer currently drops nonzero closing edges at <= 1e-4.
-        if (size<1e-4) continue;
         const lc::test::OutputDirectory out(size==10. ? "explode_points_closed_normal" : "explode_points_closed_tiny");
         const auto file=out.file("closed.dxf");
         REQUIRE(lc::test::exportDrawing(drawing.graphic,file,RS2::FormatDXFRW2018));

@@ -27,12 +27,19 @@
 // length and is not added, and nothing freed it: every such polyline, as
 // 3DFACE and POLYLINE import make them, leaked one line.
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstddef>
+#include <fstream>
+#include <limits>
 #include <optional>
+#include <string>
 
+#include "lc_filtertestsupport.h"
 #include "lc_heapprobe.h"
+#include "rs_graphic.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 
@@ -120,4 +127,141 @@ TEST_CASE("Building a closed polyline that ends on its start leaves nothing behi
     if (before.has_value() && after.has_value()) {
         CHECK(*after <= *before);
     }
+}
+
+namespace {
+
+constexpr double kAuthoredTiny = 5.0e-5;
+
+RS_Polyline tinyClosed() {
+    return makeClosed({RS_Vector(0.0, 0.0), RS_Vector(1.0, 0.0), RS_Vector(1.0, 1.0),
+                       RS_Vector(kAuthoredTiny, 0.0)});
+}
+
+RS_Polyline roundoffClosed() {
+    const RS_Vector start(1.0, 2.0);
+    const RS_Vector almost(std::nextafter(start.x, start.x + 1.0), start.y);
+    return makeClosed({start, RS_Vector(2.0, 2.0), RS_Vector(2.0, 3.0), almost});
+}
+
+void writeText(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream out(path);
+    REQUIRE(out);
+    out << text;
+}
+
+std::string lwTinyClosedDxf() {
+    return "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n"
+           "10\n0\n20\n0\n10\n1\n20\n0\n10\n1\n20\n1\n10\n5e-5\n20\n0\n"
+           "0\nENDSEC\n0\nEOF\n";
+}
+
+std::string legacyTinyClosedDxf() {
+    return "0\nSECTION\n2\nENTITIES\n0\nPOLYLINE\n8\n0\n66\n1\n70\n1\n"
+           "0\nVERTEX\n8\n0\n10\n0\n20\n0\n30\n0\n"
+           "0\nVERTEX\n8\n0\n10\n1\n20\n0\n30\n0\n"
+           "0\nVERTEX\n8\n0\n10\n1\n20\n1\n30\n0\n"
+           "0\nVERTEX\n8\n0\n10\n5e-5\n20\n0\n30\n0\n"
+           "0\nSEQEND\n8\n0\n0\nENDSEC\n0\nEOF\n";
+}
+
+RS_Polyline* onlyPolyline(RS_Graphic& graphic) {
+    RS_Polyline* found = nullptr;
+    for (RS_Entity* entity : graphic) {
+        auto* polyline = dynamic_cast<RS_Polyline*>(entity);
+        if (polyline == nullptr) {
+            continue;
+        }
+        REQUIRE(found == nullptr);
+        found = polyline;
+    }
+    REQUIRE(found != nullptr);
+    return found;
+}
+
+void checkTinyClosed(const RS_Polyline& polyline) {
+    CHECK(polyline.isClosed());
+    REQUIRE(polyline.count() == 4);
+    const RS_Entity* closing = polyline.last();
+    REQUIRE(closing != nullptr);
+    CHECK(closing->getLength() == Catch::Approx(kAuthoredTiny).margin(1e-12));
+    CHECK(closing->getEndpoint().distanceTo(polyline.getStartpoint()) < 1e-12);
+}
+
+} // namespace
+
+TEST_CASE("A closed polyline keeps a deliberately authored tiny closing edge",
+          "[polyline][closing][tiny-closed]") {
+    const RS_Polyline polyline = tinyClosed();
+    checkTinyClosed(polyline);
+
+    const RS_Polyline copy(polyline);
+    checkTinyClosed(copy);
+
+    RS_Polyline edited = tinyClosed();
+    edited.moveRef(RS_Vector(1.0, 1.0), RS_Vector(0.0, 0.25));
+    CHECK(edited.isClosed());
+    REQUIRE(edited.count() == 4);
+    CHECK(edited.last()->getLength() == Catch::Approx(kAuthoredTiny).margin(1e-12));
+
+    RS_Polyline movedEnd = tinyClosed();
+    movedEnd.moveRef(RS_Vector(kAuthoredTiny, 0.0), RS_Vector(0.0, 1.0e-5));
+    CHECK(movedEnd.isClosed());
+    REQUIRE(movedEnd.count() == 4);
+    CHECK(movedEnd.getStartpoint().distanceTo(RS_Vector(0.0, 0.0)) < 1e-12);
+    CHECK(movedEnd.last()->getStartpoint().distanceTo(RS_Vector(kAuthoredTiny, 1.0e-5)) < 1e-12);
+    CHECK(movedEnd.last()->getEndpoint().distanceTo(RS_Vector(0.0, 0.0)) < 1e-12);
+
+    RS_Polyline scaled = tinyClosed();
+    scaled.scale(RS_Vector(0.0, 0.0), RS_Vector(2.0, 0.5));
+    CHECK(scaled.isClosed());
+    REQUIRE(scaled.count() == 4);
+    CHECK(scaled.last()->getLength() == Catch::Approx(kAuthoredTiny * 2.0).margin(1e-12));
+}
+
+TEST_CASE("A closed polyline does not keep a roundoff closing gap",
+          "[polyline][closing][tiny-closed]") {
+    const RS_Polyline polyline = roundoffClosed();
+    CHECK(polyline.isClosed());
+    CHECK(polyline.count() == 3);
+    for (const RS_Entity* side : polyline) {
+        CHECK(side->getLength() > RS_TOLERANCE);
+    }
+}
+
+TEST_CASE("Tiny closed polyline edges survive LWPOLYLINE and legacy POLYLINE import",
+          "[polyline][closing][tiny-closed][dxf]") {
+    REQUIRE(lc::test::ensureSettings());
+    const lc::test::OutputDirectory out("tiny_closed_polyline_import");
+
+    const auto lwPath = out.file("tiny_lw.dxf");
+    writeText(lwPath, lwTinyClosedDxf());
+    RS_Graphic lwGraphic;
+    lwGraphic.initForNewDocument();
+    REQUIRE(lc::test::importDrawing(lwGraphic, lwPath, RS2::FormatDXFRW));
+    checkTinyClosed(*onlyPolyline(lwGraphic));
+
+    const auto legacyPath = out.file("tiny_legacy.dxf");
+    writeText(legacyPath, legacyTinyClosedDxf());
+    RS_Graphic legacyGraphic;
+    legacyGraphic.initForNewDocument();
+    REQUIRE(lc::test::importDrawing(legacyGraphic, legacyPath, RS2::FormatDXFRW));
+    checkTinyClosed(*onlyPolyline(legacyGraphic));
+}
+
+TEST_CASE("A tiny closed polyline survives DXF export and reopen",
+          "[polyline][closing][tiny-closed][dxf]") {
+    REQUIRE(lc::test::ensureSettings());
+    RS_Graphic graphic;
+    graphic.initForNewDocument();
+    graphic.addEntity(tinyClosed().clone());
+
+    const lc::test::OutputDirectory out("tiny_closed_polyline_reopen");
+    const auto path = out.file("tiny_closed.dxf");
+    REQUIRE(lc::test::exportDrawing(graphic, path, RS2::FormatDXFRW2018));
+
+    RS_Graphic reopened;
+    reopened.initForNewDocument();
+    REQUIRE(lc::test::importDrawing(reopened, path, RS2::FormatDXFRW2018));
+    checkTinyClosed(*onlyPolyline(reopened));
 }

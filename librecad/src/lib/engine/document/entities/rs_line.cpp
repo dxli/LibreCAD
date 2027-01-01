@@ -500,10 +500,32 @@ void RS_Line::stretch(const RS_Vector& firstCorner, const RS_Vector& secondCorne
 }
 
 void RS_Line::moveRef(const RS_Vector& ref, const RS_Vector& offset) {
-    if (std::abs(m_data.startpoint.x - ref.x) < 1.0e-4 && std::abs(m_data.startpoint.y - ref.y) < 1.0e-4) {
+    const auto inGripWindow = [&](const RS_Vector& point) {
+        return std::abs(point.x - ref.x) < 1.0e-4 && std::abs(point.y - ref.y) < 1.0e-4;
+    };
+    const bool startNear = inGripWindow(m_data.startpoint);
+    const bool endNear = inGripWindow(m_data.endpoint);
+    // A deliberately short edge can put both ends inside the historical
+    // 1e-4 window. Move only the end the reference actually names.
+    if (startNear && endNear) {
+        const double startDistance = m_data.startpoint.distanceTo(ref);
+        const double endDistance = m_data.endpoint.distanceTo(ref);
+        if (startDistance < endDistance) {
+            moveStartpoint(m_data.startpoint + offset);
+        }
+        else if (endDistance < startDistance) {
+            moveEndpoint(m_data.endpoint + offset);
+        }
+        else {
+            moveStartpoint(m_data.startpoint + offset);
+            moveEndpoint(m_data.endpoint + offset);
+        }
+        return;
+    }
+    if (startNear) {
         moveStartpoint(m_data.startpoint + offset);
     }
-    if (std::abs(m_data.endpoint.x - ref.x) < 1.0e-4 && std::abs(m_data.endpoint.y - ref.y) < 1.0e-4) {
+    if (endNear) {
         moveEndpoint(m_data.endpoint + offset);
     }
 }

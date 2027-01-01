@@ -27,7 +27,9 @@
 
 #include "rs_polyline.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 
 #include <iostream>
@@ -44,6 +46,25 @@
 #include "rs_pen.h"
 
 namespace {
+// A closing edge is omitted only when its length is a roundoff gap.
+// A zero-only test or raw endpoint equality would keep a one-ULP gap as a
+// leftover edge. The old 1e-4 cutoff also dropped a deliberately authored
+// edge such as 5e-5. The bound below follows coordinate scale and stays
+// well below that authored length.
+bool isRoundoffClosingGap(const RS_Entity& vertex) {
+    const double length = vertex.getLength();
+    if (!std::isfinite(length) || !(length > 0.0)) {
+        return true;
+    }
+    const RS_Vector start = vertex.getStartpoint();
+    const RS_Vector end = vertex.getEndpoint();
+    const double scale = std::max({1.0, std::abs(start.x), std::abs(start.y),
+                                   std::abs(end.x), std::abs(end.y)});
+    const double roundoff = std::max(
+        RS_TOLERANCE, 64.0 * std::numeric_limits<double>::epsilon() * scale);
+    return length <= roundoff;
+}
+
 bool isStraightBulge(const double bulge) {
     const double magnitude = std::abs(bulge);
     return magnitude < RS_TOLERANCE || magnitude >= RS_MAXDOUBLE ||
@@ -284,11 +305,11 @@ void RS_Polyline::endPolyline() {
             m_closingEntity = nullptr;
         }
 
-        // add closing entity to the polyline, unless it has no length (the last
-        // vertex is the start): it adds nothing then, and is freed here, as no
-        // list holds it to free it later
+        // add closing entity to the polyline, unless the gap back to the start
+        // is only roundoff or the last vertex is the start: it adds nothing
+        // then, and is freed here, as no list holds it to free it later
         std::unique_ptr<RS_Entity> vertex = createVertex(m_data.startpoint, m_nextBulge);
-        if (vertex != nullptr && vertex->getLength() > 1.0E-4) {
+        if (vertex != nullptr && !isRoundoffClosingGap(*vertex)) {
             m_closingEntity = vertex.release();
             RS_EntityContainer::addEntity(m_closingEntity);
             //data.endpoint = data.startpoint;
@@ -674,10 +695,22 @@ void RS_Polyline::mirror(const RS_Vector& axisPoint1, const RS_Vector& axisPoint
 
 void RS_Polyline::moveRef(const RS_Vector& ref, const RS_Vector& offset) {
     RS_EntityContainer::moveRef(ref, offset);
-    if (ref.distanceTo(m_data.startpoint) < 1.0e-4) {
+    const auto matchesStored = [&](const RS_Vector& point, const RS_Vector& other) {
+        const double distance = ref.distanceTo(point);
+        if (!(distance < 1.0e-4)) {
+            return false;
+        }
+        // A tiny authored closing edge leaves start and end closer than 1e-4.
+        // Move only the stored point that the ref actually names.
+        if (other.valid && point.distanceTo(other) < 2.0e-4) {
+            return distance <= ref.distanceTo(other);
+        }
+        return true;
+    };
+    if (matchesStored(m_data.startpoint, m_data.endpoint)) {
         m_data.startpoint.move(offset);
     }
-    if (ref.distanceTo(m_data.endpoint) < 1.0e-4) {
+    if (matchesStored(m_data.endpoint, m_data.startpoint)) {
         m_data.endpoint.move(offset);
     }
     calculateBorders();
