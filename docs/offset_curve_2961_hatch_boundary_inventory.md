@@ -2,11 +2,15 @@
 
 This inventory records hatch source and topology after H1, DXF/DWG
 hatch import status after H2, source-preserving export/reopen work
-for H3, and hatch transform/action work for H4. H2 is implemented on
+for H3, hatch transform/action work for H4, and integration plus
+independent-reader qualification for H5. H2 is implemented on
 `cursor/offset-hatch-import-4f9f`. H3 is in progress on
-`cursor/offset-hatch-reopen-4f9f`. H4 is in progress on
-`cursor/offset-hatch-transform-4f9f`. It does not close H or advance
-H1–H5 credit. A passing subset of hatch cases is not H closure.
+`cursor/offset-hatch-reopen-4f9f`. H4 is implemented on
+`cursor/offset-hatch-transform-4f9f` at
+`25d3fe2b5243ce589b7f3f09f2ae8a5cb9d4d0a8` and stays uncredited.
+H5 is in progress on `cursor/offset-hatch-integration-4f9f`. It does
+not close H or advance H1–H5 credit. A passing subset of hatch cases
+is not H closure.
 
 H1 requires retained degree, knots, weights, periodicity, edge direction,
 full-multiplicity limits and source-to-loop association for multiple edges
@@ -171,83 +175,175 @@ H remains open. Closed-spline source retention, rectangle joins, hatch
 import refusal, source-preserving reopen cases and staged hatch
 transforms do not close H1–H5.
 
+## Integration and independent readers
+
+H5 reopens a mixed quadratic spline and line hatch from DXF and from
+DWG R2000, R2004, R2007, R2010, R2013 and R2018. Reopen keeps degree
+2, the authored knots and weights, the independent locus and the
+finite area. LibreDWG 0.15 reads each of those DWG files and reports
+the same spline degree, knots and weights. ODA File Converter 27.1.0.0
+converts the six DWG files to DXF and converts the source DXF to
+R2018 DWG; LibreCAD reopens those seven files with a hatch whose area
+is finite. LibreDWG 0.15 DXF conversion of the same DWG files is not
+readable by this libdxfrw: the converted DXF contains a HATCH, and
+LibreCAD reports that it cannot open the file. A known non-hatch DWG
+shows the same LibreDWG DXF result. Empty hatch boundaries and a
+`5e-11` gap still fail DXF file status and keep the sibling lines.
+CMake and qmake currently always define `DWGSUPPORT`. A RelWithDebInfo
+compile with that define removed fails on unguarded `QMessageBox`,
+`printDwgVersion` and `formatForDxfVersion`. AutoCAD is not installed.
+Hosted platform CI and F2/F3 review stay unavailable without an
+official pull request. External-reader acceptance maps to U3 and stays
+uncredited.
+
+H remains open. Closed-spline source retention, rectangle joins, hatch
+import refusal, source-preserving reopen cases, staged hatch
+transforms and this integration run do not close H1–H5.
+
 ## Qualification receipt
 
 These commands ran on code and test SHA
-`256882c8cda7a5affb23108f3faaf51cd1ed95a6`, parent H3 head
-`fc6903ac4f800d1d2a7a1398f6fc04b66ce102a2`. This receipt does not close H
+`34726635b923d8e4459c2c13482d02aafcc4eb50`, parent H4 head
+`25d3fe2b5243ce589b7f3f09f2ae8a5cb9d4d0a8`. This receipt does not close H
 or advance H1–H5 credit.
 
 Platform: Darwin arm64, macOS 27.3.1, Apple clang 21.0.0, Qt 6.12.1.
-Catch2 skips: 0 on every passing suite below. Hosted platform CI is
-unavailable without an official pull request.
+Catch2 3.16.1. Independent readers: GNU LibreDWG `dwgread` 0.15 and
+ODA File Converter 27.1.0.0. AutoCAD is not installed. Hosted platform
+CI is unavailable without an official pull request.
 
 RelWithDebInfo configure:
 
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DQt6_DIR=/opt/homebrew/lib/cmake/Qt6
-cmake --build build --target librecad_tests librecad_hatch_tests -j 8
+cmake --build build --target librecad_tests librecad_hatch_tests librecad_dxf_fast_tests librecad_dwg_write_fast_tests librecad_dwg_fast_tests -j 8
 ```
 
 ASan/UBSan configure:
 
 ```
 cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DQt6_DIR=/opt/homebrew/lib/cmake/Qt6 -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
-cmake --build build-asan --target librecad_tests librecad_hatch_tests -j 8
+cmake --build build-asan --target librecad_tests librecad_hatch_tests librecad_dxf_fast_tests -j 8
 ```
 
 ASan filtered runs used
 `ASAN_OPTIONS=detect_container_overflow=0:halt_on_error=1:abort_on_error=1`
 and `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`.
 
+No-DWG attempt:
+
+```
+cmake -S . -B build-nodwg -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DQt6_DIR=/opt/homebrew/lib/cmake/Qt6
+```
+
+CMake always defines `DWGSUPPORT`. After configure, `DWGSUPPORT` was
+removed from the generated compile flags and `-UDWGSUPPORT` was added.
+`cmake --build build-nodwg --target librecad_hatch_tests -j 8` then
+failed.
+
 ### RelWithDebInfo identities
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `build/librecad_tests` | `4fb915d7f8a5f7c1faf6b82325a4c4e5709eb39aaed6a57d4a45ad9b2acabde2` |
-| `build/librecad_hatch_tests` | `1ec0fa29c2c93b97fd28e902eb66d592561253890d1a076a93c0d6c7ac92c06a` |
-| `CMakeLists.txt` | `a74978342af19e48714391e891229f75b13f5a294f9b40929f71210875f954cc` |
+| `build/librecad_tests` | `ea898d1db098efab3ffd924c6f0786009408b7ea052b91e3306f779f34296aa3` |
+| `build/librecad_hatch_tests` | `1e06e2bd791e88f9a7a80250e32a13f1c689e6ead51a40b90512514aaca83f8d` |
+| `build/librecad_dxf_fast_tests` | `63e6ebf740d79051587f1bc9c37d0bda8f8149fa38b88cee11444b9cac8d11ad` |
+| `build/librecad_dwg_write_fast_tests` | `bbae01e66ecebf78e62e48b390666117f84f0a6ba56c5b30d517eaf8db8a5e08` |
+| `build/librecad_dwg_fast_tests` | `0d9859ef6c5a3a72ce66f136d0c481e9e6a4bad42d1ae5c460c8eeae4841592e` |
+| `CMakeLists.txt` | `fa7aca70d1ecc0baed070d6a938cff5770f2d43d6755a3868b0399d8d65894f8` |
+| `lc_hatch_integration_tests.cpp` | `c7af6ebe9f8d8636a8c6161e51f0e819068e7b4955bec923efeafa98a5b54bf8` |
 | `rs_hatch.cpp` | `f4672269750b19c60e7bd2629aab950296a3246b782cdcee66d0d62da8719de6` |
-| `rs_hatch.h` | `e583e11c3fc795d5ad921c72f65bf395802b757d191dbf66e554c5af5f42bca5` |
 | `rs_modification.cpp` | `2c592f0e197a1751ffeb351c3ec1391aaaa73981c8f7569900511da121137456` |
-| `lc_hatch_transform_tests.cpp` | `7ac16b47a9fc959e22fe3e0ff04e15e194cf7d428596a775f26934a82a7e25fd` |
-| `lc_action_modify_move_tests.cpp` | `58a7cbbc246d7ca0f0f4efff65c7a8555675b897104faaffc178f6c60ba998e4` |
 
 ### RelWithDebInfo commands and counts
 
 | Command | Cases | Assertions | Log SHA-256 |
 | --- | --- | --- | --- |
-| `./build/librecad_tests "[h4]"` | 11 | 187 | `9bd7c1e36f00f75b390eeb05d1b386cb20a66f19e884ce5895b0dd3a71d20a3e` |
-| `./build/librecad_hatch_tests "[h4]"` | 9 | 174 | `76d0d3f44f88e7187fa3207144845418bcab8b738a01bba29c7fd189a81ad5b9` |
-| `./build/librecad_hatch_tests` | 333 | 158759 | `ef70de6c3b7252b81ee1c90b4aaec8061812d51d163f7092ff13eacf41eb3ef3` |
-| `./build/librecad_tests "[h3]"` | 15 | 826 | `169efae2fa7354edcd146ecf937816cf044c41de8ed76f0854b93e3ba2fe82ee` |
-| `./build/librecad_hatch_tests "[h3]"` | 15 | 826 | `f7ab0c90e56ba81ac837d14b250cc34b618d3ba95eb5c2031b76bc195d05e11e` |
+| `./build/librecad_tests "[h5]"` | 4 | 191 | `964422c27e404ae4d03e2b0f185a1a638dd22e7be6deda3536657bb623de72ac` |
+| `./build/librecad_hatch_tests "[h5]"` | 4 | 191 | `92990b8d54abcf98bc9109abc93999df48d26db26b43260d90b3ffe2d42a7312` |
+| `./build/librecad_dxf_fast_tests "[h5]"` | 4 | 191 | `58fb9fc5dc93887b7c10d3097f8f3395839c2ccaa4a83716c3dc5c732e32e990` |
+| `LC_H5_READER_DIR=.../reopen-oda ./build/librecad_hatch_tests "[h5-reader]"` | 1 | 30 | `239b850854795128a8510405fa2a2c487afc48d3643b3866a9c125eda582e058` |
+| `./build/librecad_hatch_tests` | 338 | 158950 | `8cdc1d75ddb60f65c0801202969b31269b201b314f7d7e3528d0bc56ff3d0bf2` |
+| `./build/librecad_tests "[hatch][spline]"` | 38 | 26759 | `e5d8e0c3b21bccccd0957964470c3b7041baeff203439d4045fea936262844e5` |
+| `./build/librecad_tests "[hatch][spline][dxf],[hatch][spline][dwg]"` | 12 | 1202 | `acbe426b9331616111bf173e55888f632a5ebab1a141922ba14b6376456d2e42` |
+| `./build/librecad_tests "[hatch][spline][periodic-net]"` | 9 | 21647 | `7b17633ad01f23d8eccae9b6f6bf7466ddd261aa0244abe59f0a87aac9365dc9` |
+| `./build/librecad_hatch_tests "[hatch][spline][near-unit]"` | 2 | 146 | `3d0e15d40f5acb9f5047b33ca25141aad692c2125835cebfd85aa241c92fb7ab` |
+| `./build/librecad_tests "[hatch-export]"` | 15 | 236 | `3d04c19b371efe171334cc998ea15fce2e8fd780db2ed56e19afcada951618b7` |
+| `./build/librecad_dxf_fast_tests "[hatch]"` | 47 | 23234 | `272b84a56c0b856507ce980b6f319b67d4f4713fe236dd6fb203d2631c882478` |
+| `./build/librecad_dwg_write_fast_tests` | 426 | 18652 | `53682fd7a8d372828f1d2edcad01deef354f6f9caccf3ebb9f5404e4f892e29e` |
+| `./build/librecad_tests "[h1]"` | 18 | 147 | `38abf71ac0e88511666c019e10b8cf7f1711a521524d016a1beee4066cd9a319` |
+| `./build/librecad_tests "[h2]"` | 12 | 106 | `a62b8ff3a34c57f8fbfbbaaea3d5620e1502745e65eca5f311efbc6bd3f5cc58` |
+| `./build/librecad_tests "[h3]"` | 15 | 826 | `04bf87bde6255640c93d1373a3d55334e7c13c5c62b45de3ed782c7dd8210c86` |
+| `./build/librecad_tests "[h4]"` | 11 | 187 | `4ac696dbba78ba5debc41bd2736ac2f2da90fe814fd16d152ddd180a95ebf96c` |
+| `./build/librecad_hatch_tests "[h4]"` | 9 | 174 | `f0ea24dc8bc030a7e1322079b49e313559b9c890679a3606a13ae163fb07c9f9` |
+| `./build/librecad_tests "[rs_hatch]"` | 54 | 198 | `b8a1bab7ae4b5b9410bd6f11ed2e8f515afe0c346fd275499f05f0aad25ea091` |
+| `./build/librecad_tests "[copy][paste][hatch]"` | 5 | 106 | `75ba9e07ca0fab115c5574c826fadfab4ce96f10523094e9c27e516fe0e56d8d` |
+
+Full `librecad_hatch_tests` skipped the independent-reader case because
+`LC_H5_READER_DIR` was unset: 337 passed, 1 skipped.
+`librecad_dxf_fast_tests "[hatch]"` skipped the same reader case: 46
+passed, 1 skipped. `librecad_dwg_write_fast_tests` skipped 3 cases.
+
+Known remaining failures, unchanged from the H1 parent:
+
+| Command | Result | Log SHA-256 |
+| --- | --- | --- |
+| `./build/librecad_tests "[lc-hatchfix]"` | 181 cases, 179 passed, 1 failed, 1 skipped | `cd6492464701746f6699dd31981a889fc291f84755a60efe2235eb78bb045541` |
+| `./build/librecad_dwg_fast_tests "[mpolygon]"` | 9 cases, 8 passed, 1 failed | `83924a0213538b4a761ec8c524e1916c0b3f3cdd27291bf1107005bbcd000c7c` |
+
+Both failures are `An ODA MPOLYGON DWG opens as a pattern hatch with
+its loops`: `importDrawing` returns false for `oda_bulge_two_ac1015.dwg`.
 
 ### ASan/UBSan identities
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `build-asan/librecad_tests` | `2f5fe6a04e9f42d828dce637fea325bfdb638d61aeb290383fcb271d33001c17` |
-| `build-asan/librecad_hatch_tests` | `116ce8bd06e2d40dd92aea81fc9cdde6d3b173e862ac167637bcabfac0fb836c` |
+| `build-asan/librecad_tests` | `fbd10eed6a9122db347b127d9faabd5c81b779e2abd50de32185bf29ff10e2ea` |
+| `build-asan/librecad_hatch_tests` | `bb3d0604135e928971e3187cf92d121bc1af9cfa2c67bc7ad715c9da5b99353d` |
+| `build-asan/librecad_dxf_fast_tests` | `7061bcc355501499c38f7121a712fcd42b127768e41b10811fc6bd2a866229f8` |
 
 ### ASan/UBSan commands and counts
 
 | Command | Cases | Assertions | Log SHA-256 |
 | --- | --- | --- | --- |
-| `./build-asan/librecad_tests "[h4]"` | 11 | 187 | `50cfc4ee4ff8faee012bdb4589fe8b05f98950418ecf9bded4d858436da896e0` |
-| `./build-asan/librecad_hatch_tests "[h4]"` | 9 | 174 | `484d932dad53ff5394157e5dfbd611e7c7546944b57ea58583b47f8d62941715` |
-| `./build-asan/librecad_hatch_tests` | 333 | 158759 | `131ca1116f1b8e85c1c072a2ce5f5c8a5f78a4d04d2da18f603d92241c2ef361` |
-| `./build-asan/librecad_tests "[h3]"` | 15 | 826 | `8aa0981154fa5f216118ec6a3661eeb8cd4e7a2c4137e1e96c65e259a4f851aa` |
-| `./build-asan/librecad_hatch_tests "[h3]"` | 15 | 826 | `d105fb0c9f6c64a72ce8926ec4b895815c19f5486d3821823b531c92482ae595` |
+| `./build-asan/librecad_hatch_tests` | 338 | 158950 | `1e1b427c68b8f0a425ac904384f1377cc6f750af1bbbb7c4071185f0f9e86ab9` |
+| `./build-asan/librecad_tests "[h5]"` | 4 | 191 | `bf0b5cfd34541686760689d4d9558ad81f6ed101f9aa11d52bc016dbe2ef8730` |
+| `./build-asan/librecad_hatch_tests "[h5]"` | 4 | 191 | `6ac997334a7c724ccc581e02840853b69cd406e7f73d49f2165f570702ab3c49` |
+| `./build-asan/librecad_dxf_fast_tests "[h5]"` | 4 | 191 | `d42223292380799f4004e6927d6e3884f8482c8913275cee3c1ee08cf67cea04` |
+| `LC_H5_READER_DIR=.../reopen-oda ./build-asan/librecad_hatch_tests "[h5-reader]"` | 1 | 30 | `09a5f7ed4330dae39076d6c108724f3057a123fa30de9769aac3408e87883b06` |
+| `./build-asan/librecad_tests "[hatch][spline]"` | 38 | 26759 | `b9a1011406ad626fdca72424dc77d5bd9e2cbe59f422bf52fa531aabe5b99791` |
+| `./build-asan/librecad_tests "[h4]"` | 11 | 187 | `86e4254bdf0f1aa397a9fe0e1c997a9fa43187b0aab16bf626e3683861739082` |
+| `./build-asan/librecad_hatch_tests "[h4]"` | 9 | 174 | `33b73e7403619d1f08ebc3eab8fa321c8e79cf82a0216c058fe745761bbcad15` |
+| `./build-asan/librecad_tests "[h3]"` | 15 | 826 | `371ffba00ac77eca2e0aaa8532fa9f5aae5229dec5498696f1066fd759cfdd52` |
+| `./build-asan/librecad_hatch_tests "[h3]"` | 15 | 826 | `680cb582d199e9b3676f2f62c6f55ce6babb5e7c2a4b008240ec05266fdd56b6` |
 
-The `[h4]` tag matches the hatch transform and move-action cases. The
-dense compatibility case loads ANSI31 from the source pattern tree and
-requires `HATCH_TOO_DENSE` before the move. Rotate, rotate2 and
-moveRotate refuse a second copy in both keep-original modes and report
-`Hatch transform refused`. A staged hatch whose area is not finite is
-refused. A single max-offset copy publishes nothing. Two copies of that
-offset also publish nothing. The `[h3]`
-tag matches the hatch reopen cases. The full `librecad_hatch_tests`
-binary is the broader hatch qualification. H4 remains in progress
-pending coordinator verification. H stays 0/5. D stays 0/8. Plan
-totals stay 26/63 milestones and 7/21 gates.
+### Independent readers, versions and topology
+
+The mixed hatch uses a degree-2 rational spline with knots
+`0,0,0,1,1,1`, weights `1,2.5,1`, control points `(0,0)`, `(2,4)`,
+`(4,0)`, and a closing line from `(4,0)` to `(0,0)`. LibreCAD reopen
+from DXF 2013 and from DWG AC1015, AC1018, AC1021, AC1024, AC1027 and
+AC1032 restores that spline as `RS_Spline`.
+
+| Reader | Input | Result |
+| --- | --- | --- |
+| LibreDWG `dwgread` 0.15 | six hatch DWGs | `SUCCESS`; JSON keeps one SOLID hatch, spline degree 2, rational, knots `0,0,0,1,1,1`, weights `1,2.5,1` |
+| ODA File Converter 27.1.0.0 | six hatch DWGs to ACAD2018 DXF | six DXF files, each with `AcDbHatch`; LibreCAD reopen keeps a hatch with finite area |
+| ODA File Converter 27.1.0.0 | source DXF to ACAD2018 DWG | one DWG; LibreCAD reopen keeps a hatch with finite area |
+| LibreDWG `dwgread -O DXF` 0.15 | six hatch DWGs | DXF contains `HATCH`; LibreCAD reports `Cannot open DXF file` |
+| libdxfrw JSON dump of LibreDWG DXF | hatch DWG and `lc_layer_off_ac1014.dwg` | parse returns version, entity count 0 |
+
+ODA ran with the cocoa Qt platform plugin. The inherited
+`QT_QPA_PLATFORM=offscreen` setting is unavailable to that converter.
+
+No-DWG compile log SHA-256:
+`504efed0b61b937170287ceda60eec0adf6a4799d67749f5c14fdb48a9219509`.
+The compile errors are `QMessageBox` in `rs_fileio.cpp` and
+`printDwgVersion` plus `formatForDxfVersion` in `rs_filterdxfrw.cpp`.
+
+The `[h5]` tag matches the DXF reopen, six DWG-version reopen,
+malformed empty hatch and `5e-11` gap cases. The `[h5-reader]` tag
+reopens ODA outputs. H5 remains in progress pending coordinator
+verification. H4 stays uncredited. H stays 0/5. D stays 0/8. Plan
+totals stay 26/63 milestones and 7/21 gates. Exact-head review maps
+to F2/F3 and is unavailable without an official pull request.

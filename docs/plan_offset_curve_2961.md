@@ -497,18 +497,20 @@ H5 feeds U3 and final platform qualification.
 H2 is implemented on `cursor/offset-hatch-import-4f9f` at
 `d0098d73c0a39cc22743999e119ca27b6a999c31`. H3 is in progress on
 `cursor/offset-hatch-reopen-4f9f`. A fit-point-only hatch spline still
-imports as `LC_SplinePoints`. H4 is in progress on
-`cursor/offset-hatch-transform-4f9f`. H remains 0/5. D remains 0/8. Plan
-totals stay 26/63 milestones and 7/21 gates. Coordinator verification
-is required before any H credit.
+imports as `LC_SplinePoints`. H4 is implemented on
+`cursor/offset-hatch-transform-4f9f` at
+`25d3fe2b5243ce589b7f3f09f2ae8a5cb9d4d0a8` and stays uncredited. H5 is
+in progress on `cursor/offset-hatch-integration-4f9f`. H remains 0/5.
+D remains 0/8. Plan totals stay 26/63 milestones and 7/21 gates.
+Coordinator verification is required before any H credit.
 
 | Outcome | Implementation sequence and exit evidence |
 | --- | --- |
 | H1. Source and topology contract | Specify retained degree, knots, weights, periodicity, edge direction, full-multiplicity limits and source-to-loop association for multiple edges and holes. Define preservation versus explicit refusal at unsupported geometry. Never weld a representable gap or insert a synthetic chord. Verify independent rational and polynomial loci, reversed edges, coincident joins and `5e-11` gaps. |
 | H2. Transactional import | Trace DXF/DWG `addHatch` through file status and choose object-level and whole-file failure behavior, communicate unsupported boundaries and partial imports, and never silently report success after losing a hatch. Stage loops and ownership before attachment. Test block/nested owners, existing and later valid siblings, callbacks, document/undo state and failure at each stage. Implemented on the import branch; not credited. |
 | H3. Source-preserving export and reopen | Preserve original components across clone, edit, loop extraction and export. `RS_Hatch::exportLoops` now clones matching source containers or source edges, including mixed loops, holes and multiple splines. DXF and DWG reopen restore a control-net hatch spline as `RS_Spline` with the file degree, knots, weights, closed or periodic flag and edge direction. A fit-point-only hatch spline stays `LC_SplinePoints`. A closed spline whose source closed and periodic flags were both false reopens with the periodic flag set, because hatch export writes both bits; `isClosed()` stays true. Test mixed edges, holes and multiple splines in DXF/DWG, checking every edge, knot, weight, periodic flag and independent locus on reopen. Near-unit raw export evidence alone does not satisfy this outcome. In progress; not credited. |
-| H4. Transform and action transaction | Implement isolated staged hatch transformation and atomic publication as described above, with a compatibility policy for existing dense, missing-pattern and disabled-update states. Stage every requested move/rotate/rotate2/moveRotate copy per source before publication. Retain successful independent siblings. Test second-copy refusal, both keep-original modes, preview/commit, undo/redo, selection and visible refusal. Move must not change relative zero or report success on failure. Treat mirror/stretch separately. In progress; not credited. |
-| H5. Integration and independent readers | Re-run affected historical spline evidence, full hatch/format and sanitizer tests on the final candidate. Cover old and supported DWG versions, prior malformed output, no-DWG builds and independent readers. Record versions, topology/locus, errors and hashes. Map external-reader acceptance to U3 and exact-head results/review to F2/F3. |
+| H4. Transform and action transaction | Implement isolated staged hatch transformation and atomic publication as described above, with a compatibility policy for existing dense, missing-pattern and disabled-update states. Stage every requested move/rotate/rotate2/moveRotate copy per source before publication. Retain successful independent siblings. Test second-copy refusal, both keep-original modes, preview/commit, undo/redo, selection and visible refusal. Move must not change relative zero or report success on failure. Treat mirror/stretch separately. Implemented on the transform branch; not credited. |
+| H5. Integration and independent readers | Re-run affected historical spline evidence, full hatch/format and sanitizer tests on the final candidate. Cover old and supported DWG versions, prior malformed output, no-DWG builds and independent readers. Record versions, topology/locus, errors and hashes. Map external-reader acceptance to U3 and exact-head results/review to F2/F3. In progress; not credited. |
 
 #### High-origin readiness
 
