@@ -275,6 +275,84 @@ std::shared_ptr<DRW_Spline> makeDrwSplineFromRSSpline(const RS_Spline *sp) {
   return drw;
 }
 
+double hatchAxisUlp(double value) {
+  value = std::abs(value);
+  if (!(value > 0.0) || !std::isfinite(value))
+    value = 1.0;
+  return std::abs(std::nextafter(value, std::numeric_limits<double>::infinity()) -
+                  value);
+}
+
+double hatchEndpointAxisUlps(double left, double right) {
+  const double scale = std::max({std::abs(left), std::abs(right), 1.0});
+  return std::abs(left - right) / hatchAxisUlp(scale);
+}
+
+double hatchEndpointErrorUlps(const RS_Vector& a, const RS_Vector& b) {
+  if (!a.valid || !b.valid)
+    return std::numeric_limits<double>::infinity();
+  return std::max(hatchEndpointAxisUlps(a.x, b.x),
+                  hatchEndpointAxisUlps(a.y, b.y));
+}
+
+RS_Vector hatchEllipsePoint(const DRW_Ellipse& ellipse, double parameter) {
+  const double major =
+      std::hypot(ellipse.secPoint.x, ellipse.secPoint.y);
+  if (!(major > 0.0))
+    return RS_Vector(false);
+  const double c = ellipse.secPoint.x / major;
+  const double s = ellipse.secPoint.y / major;
+  const double x = major * std::cos(parameter);
+  const double y = major * ellipse.ratio * std::sin(parameter);
+  return {ellipse.basePoint.x + x * c - y * s,
+          ellipse.basePoint.y + x * s + y * c};
+}
+
+RS_Vector hatchEllipseEndpointFromDegree(const DRW_Ellipse& ellipse,
+                                         double degrees) {
+  double polar = degrees / ARAD;
+  if (!ellipse.isccw)
+    polar = -polar;
+  const double parameter =
+      RS_Math::correctAngle(std::atan2(std::sin(polar),
+                                       ellipse.ratio * std::cos(polar)));
+  return hatchEllipsePoint(ellipse, parameter);
+}
+
+// DXF writes polar angles as radians * ARAD and reads degrees / ARAD.
+// Conversion noise can move a reconstructed endpoint past the 8-ulp join
+// bound even when the authored endpoint still joins. An 8-ulp match to the
+// ellipse endpoint is not enough: the neighboring edge still has to join
+// that reconstruction. Pick the nearby degree whose reader reconstruction
+// is closest to the authored endpoint. This does not close a representable
+// gap and does not insert a synthetic chord.
+double hatchEllipseDegreeForEndpoint(const DRW_Ellipse& ellipse,
+                                     double radians, const RS_Vector& endpoint) {
+  const double degree = radians * ARAD;
+  double best = degree;
+  double bestError = hatchEndpointErrorUlps(
+      hatchEllipseEndpointFromDegree(ellipse, degree), endpoint);
+  double up = degree;
+  double down = degree;
+  for (int i = 0; i < 64; ++i) {
+    up = std::nextafter(up, std::numeric_limits<double>::infinity());
+    down = std::nextafter(down, -std::numeric_limits<double>::infinity());
+    const double upError = hatchEndpointErrorUlps(
+        hatchEllipseEndpointFromDegree(ellipse, up), endpoint);
+    if (upError < bestError) {
+      best = up;
+      bestError = upError;
+    }
+    const double downError = hatchEndpointErrorUlps(
+        hatchEllipseEndpointFromDegree(ellipse, down), endpoint);
+    if (downError < bestError) {
+      best = down;
+      bestError = downError;
+    }
+  }
+  return best;
+}
+
 // Convert every atomic edge of `source` into a DRW boundary-edge object and
 // append it to `loop`. Shared by every path written by the hatch exporter
 // so the per-edge layout stays in one place. The container that encloses
@@ -340,16 +418,34 @@ void appendHatchLoopEdges(DRW_HatchLoop& loop,
       ell->secPoint.y = el->getMajorP().y;
       ell->ratio = el->getRatio();
       if (el->isEllipticArc()) {
-        // HATCH stores polar angles about the major axis. Work in the local
-        // frame so a far-away center does not cost endpoint precision.
+        // HATCH stores polar angles about the major axis. Take those angles
+        // from the authored endpoints in the local frame so a parameter
+        // round-trip cannot move a mixed join past the 8-ulp bound.
         ell->isccw = !el->isReversed();
-        const auto polarAngle = [&](double parameter) {
-          const double y = ell->ratio * std::sin(parameter);
-          return RS_Math::correctAngle(
-              std::atan2(ell->isccw ? y : -y, std::cos(parameter)));
+        const auto polarAngle = [&](const RS_Vector& point) {
+          RS_Vector local = point - el->getCenter();
+          local.rotate(-el->getAngle());
+          const double geometric = std::atan2(local.y, local.x);
+          return RS_Math::correctAngle(ell->isccw ? geometric : -geometric);
         };
-        ell->staparam = polarAngle(el->getAngle1());
-        ell->endparam = polarAngle(el->getAngle2());
+        const RS_Vector start = el->getStartpoint();
+        const RS_Vector end = el->getEndpoint();
+        double startDegree =
+            hatchEllipseDegreeForEndpoint(*ell, polarAngle(start), start);
+        double endDegree =
+            hatchEllipseDegreeForEndpoint(*ell, polarAngle(end), end);
+        // Endpoint polars land in [0, 360). A source arc whose parameters
+        // wrap past a full turn still has to write the unwrapped end so
+        // reopen keeps the same sweep. Adding 360 does not move the
+        // reconstructed endpoint.
+        const bool wraps = el->isReversed() ? el->getAngle1() < el->getAngle2()
+                                            : el->getAngle2() < el->getAngle1();
+        if (wraps) {
+          while (endDegree <= startDegree)
+            endDegree += 360.0;
+        }
+        ell->staparam = startDegree / ARAD;
+        ell->endparam = endDegree / ARAD;
       } else {
         ell->staparam = 0.0;
         ell->endparam = 2 * M_PI;

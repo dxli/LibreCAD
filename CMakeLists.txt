@@ -3122,6 +3122,7 @@ if (BUILD_TESTS)
         librecad/src/lib/filters/tests/lc_dxf_fit_spline_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_closed_spline_export_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_import_transaction_tests.cpp
+        librecad/src/lib/filters/tests/lc_hatch_reopen_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_periodic_quadratic_tests.cpp
         librecad/src/lib/filters/tests/jww_import_tests.cpp
         librecad/src/lib/filters/tests/byte_identity_harness.cpp
@@ -3710,6 +3711,7 @@ if (BUILD_TESTS)
         librecad/src/lib/filters/tests/lc_mpolygon_dxf_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_closed_spline_export_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_import_transaction_tests.cpp
+        librecad/src/lib/filters/tests/lc_hatch_reopen_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_periodic_quadratic_tests.cpp
         librecad/src/lib/filters/tests/mleader_dxf_context_tests.cpp
     )
@@ -4198,6 +4200,7 @@ if (BUILD_TESTS)
         librecad/src/lib/engine/document/entities/tests/lc_hatch_boundary_contract_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_spline_precision_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_import_transaction_tests.cpp
+        librecad/src/lib/filters/tests/lc_hatch_reopen_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_periodic_quadratic_tests.cpp
         librecad/src/lib/engine/document/container/tests/lc_loopclassifier_tests.cpp
         librecad/src/lib/engine/document/container/tests/lc_looputils_tests.cpp

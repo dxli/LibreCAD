@@ -250,7 +250,6 @@ TEST_CASE("A mixed spline and line loop keeps both source edges after update",
     const auto exported = hatch->exportLoops();
     REQUIRE(exported.size() == 1);
     REQUIRE(exported.front().edges);
-    // holdsSingleRsSpline admits one spline plus a straight-line remainder.
     CHECK(countAtomic(*exported.front().edges, RS2::EntitySpline) == 1);
     CHECK(countAtomic(*exported.front().edges, RS2::EntityLine) == 1);
 }

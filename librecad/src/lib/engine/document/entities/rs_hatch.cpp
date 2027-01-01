@@ -493,36 +493,123 @@ void appendExportLoops(const LC_LoopUtils::LC_Loops& node,
         appendExportLoops(child, depth + 1, pivot, loopAngle, out);
 }
 
-// True when the given source container holds one spline-family entity and
-// only straight-line remainder. The writer can hand that source container
-// through so the spline edge survives beside its closing lines.
-bool holdsSingleRsSpline(const RS_EntityContainer& container) {
-    bool found = false;
-    lc::LC_ContainerTraverser traverser{container, RS2::ResolveNone};
-    for (const RS_Entity* entity : traverser.entities()) {
-        if (entity == nullptr) continue;
-        if (entity->rtti() == RS2::EntitySpline ||
-            entity->rtti() == RS2::EntityOffsetCurve) {
-            if (found) return false;
-            found = true;
-            continue;
-        }
-        if (entity->rtti() == RS2::EntityLine)
-            continue;
-        // A nested container is explored by the traverser already; any
-        // other atomic entity rules this source-preservation case out.
-        if (entity->isAtomic())
-            return false;
-    }
-    return found;
-}
-
 std::unique_ptr<RS_EntityContainer> cloneSourceWithChildren(
     const RS_EntityContainer& source) {
     auto owned = std::make_unique<RS_EntityContainer>(nullptr, true);
     for (RS_Entity* e : source) {
         if (e == nullptr) continue;
         RS_Entity* copy = e->clone();
+        copy->setParent(owned.get());
+        copy->setLayer(nullptr);
+        owned->addEntity(copy);
+    }
+    return owned;
+}
+
+int countSourceEdges(const RS_EntityContainer& container) {
+    int count = 0;
+    lc::LC_ContainerTraverser traverser{container, RS2::ResolveNone};
+    for (const RS_Entity* entity : traverser.entities()) {
+        if (isHatchBoundaryEdge(entity))
+            ++count;
+    }
+    return count;
+}
+
+RS_Vector containerAnchor(const RS_EntityContainer& container) {
+    RS_Vector min(RS_MAXDOUBLE, RS_MAXDOUBLE);
+    RS_Vector max(-RS_MAXDOUBLE, -RS_MAXDOUBLE);
+    bool any = false;
+    lc::LC_ContainerTraverser traverser{container, RS2::ResolveNone};
+    for (const RS_Entity* entity : traverser.entities()) {
+        if (entity == nullptr) continue;
+        const RS_Vector mn = entity->getMin();
+        const RS_Vector mx = entity->getMax();
+        if (!mn.valid || !mx.valid) continue;
+        min.x = std::min(min.x, mn.x);
+        min.y = std::min(min.y, mn.y);
+        max.x = std::max(max.x, mx.x);
+        max.y = std::max(max.y, mx.y);
+        any = true;
+    }
+    if (!any)
+        return RS_Vector(false);
+    return (min + max) * 0.5;
+}
+
+double containerSpan(const RS_EntityContainer& container) {
+    RS_Vector min(RS_MAXDOUBLE, RS_MAXDOUBLE);
+    RS_Vector max(-RS_MAXDOUBLE, -RS_MAXDOUBLE);
+    bool any = false;
+    lc::LC_ContainerTraverser traverser{container, RS2::ResolveNone};
+    for (const RS_Entity* entity : traverser.entities()) {
+        if (entity == nullptr) continue;
+        const RS_Vector mn = entity->getMin();
+        const RS_Vector mx = entity->getMax();
+        if (!mn.valid || !mx.valid) continue;
+        min.x = std::min(min.x, mn.x);
+        min.y = std::min(min.y, mn.y);
+        max.x = std::max(max.x, mx.x);
+        max.y = std::max(max.y, mx.y);
+        any = true;
+    }
+    if (!any)
+        return 0.0;
+    return (max - min).magnitude();
+}
+
+double containerSpan(const RS_Entity& entity) {
+    const RS_Vector mn = entity.getMin();
+    const RS_Vector mx = entity.getMax();
+    if (!mn.valid || !mx.valid)
+        return 0.0;
+    return (mx - mn).magnitude();
+}
+
+bool exportEdgesMatch(const RS_Entity& extracted, const RS_Entity& source) {
+    if (extracted.rtti() != source.rtti())
+        return false;
+    if (isClosedHatchEdge(extracted) || isClosedHatchEdge(source)) {
+        const RS_Vector extractedAnchor =
+            (extracted.getMin() + extracted.getMax()) * 0.5;
+        const RS_Vector sourceAnchor = (source.getMin() + source.getMax()) * 0.5;
+        return extractedAnchor.valid && sourceAnchor.valid &&
+               extractedAnchor.distanceTo(sourceAnchor) <=
+                   std::max(containerSpan(extracted) * 1.0e-9, 1.0e-9);
+    }
+    const RS_Vector extractedStart = extracted.getStartpoint();
+    const RS_Vector extractedEnd = extracted.getEndpoint();
+    const RS_Vector sourceStart = source.getStartpoint();
+    const RS_Vector sourceEnd = source.getEndpoint();
+    return (hatchEndpointsCoincide(extractedStart, sourceStart) &&
+            hatchEndpointsCoincide(extractedEnd, sourceEnd)) ||
+           (hatchEndpointsCoincide(extractedStart, sourceEnd) &&
+            hatchEndpointsCoincide(extractedEnd, sourceStart));
+}
+
+std::unique_ptr<RS_EntityContainer> cloneMatchedSourceEdges(
+    const RS_EntityContainer& extracted,
+    std::vector<RS_Entity*>& sourceEdges,
+    std::vector<char>& usedEdges) {
+    auto owned = std::make_unique<RS_EntityContainer>(nullptr, true);
+    std::vector<RS_Entity*> extractedEdges;
+    collectHatchLoopEdges(extracted, extractedEdges);
+    for (RS_Entity* extractedEdge : extractedEdges) {
+        if (extractedEdge == nullptr)
+            continue;
+        int best = -1;
+        for (std::size_t i = 0; i < sourceEdges.size(); ++i) {
+            if (usedEdges[i] || sourceEdges[i] == nullptr)
+                continue;
+            if (!exportEdgesMatch(*extractedEdge, *sourceEdges[i]))
+                continue;
+            best = static_cast<int>(i);
+            break;
+        }
+        RS_Entity* copy = best >= 0 ? sourceEdges[static_cast<std::size_t>(best)]->clone()
+                                    : extractedEdge->clone();
+        if (best >= 0)
+            usedEdges[static_cast<std::size_t>(best)] = 1;
         copy->setParent(owned.get());
         copy->setLayer(nullptr);
         owned->addEntity(copy);
@@ -539,21 +626,59 @@ std::vector<RS_Hatch::ExportLoop> RS_Hatch::exportLoops() const {
     for (const auto& root : *m_orderedLoops)
         appendExportLoops(root, 0, m_pivot, m_loopAngle, out);
 
-    // When the hatch's own source has exactly one container and it holds
-    // one RS_Spline (any level), hand the writer the source container so
-    // the SPLINE edge and any straight remainder stay in source order.
-    if (out.size() == 1u) {
-        const RS_EntityContainer* onlySource = nullptr;
-        int containerCount = 0;
-        for (RS_Entity* e : *this) {
-            if (e != nullptr && e->isContainer() && !e->getFlag(RS2::FlagTemp)) {
-                ++containerCount;
-                onlySource = static_cast<const RS_EntityContainer*>(e);
+    // Extracted loops reverse edges, snap line endpoints to welded
+    // representatives, and can rewrite a mixed join. Export the hatch's
+    // own source containers so DXF/DWG reopen sees the authored edges.
+    std::vector<const RS_EntityContainer*> sources;
+    for (RS_Entity* e : *this) {
+        if (e != nullptr && e->isContainer() && !e->getFlag(RS2::FlagTemp) &&
+            !e->getFlag(RS2::FlagHatchChild))
+            sources.push_back(static_cast<const RS_EntityContainer*>(e));
+    }
+    if (sources.empty())
+        return out;
+
+    std::vector<RS_Entity*> sourceEdges;
+    for (const RS_EntityContainer* source : sources)
+        collectHatchLoopEdges(*source, sourceEdges);
+    std::vector<char> usedEdges(sourceEdges.size(), 0);
+    std::vector<char> usedSources(sources.size(), 0);
+    for (ExportLoop& item : out) {
+        if (!item.edges)
+            continue;
+        const int exportedEdges = countSourceEdges(*item.edges);
+        const RS_Vector exportedAnchor = containerAnchor(*item.edges);
+        const double exportedSpan = containerSpan(*item.edges);
+        int best = -1;
+        double bestScore = RS_MAXDOUBLE;
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            if (usedSources[i])
+                continue;
+            if (countSourceEdges(*sources[i]) != exportedEdges)
+                continue;
+            const RS_Vector sourceAnchor = containerAnchor(*sources[i]);
+            if (!exportedAnchor.valid || !sourceAnchor.valid)
+                continue;
+            const double score = exportedAnchor.distanceTo(sourceAnchor) +
+                std::abs(exportedSpan - containerSpan(*sources[i]));
+            if (score < bestScore) {
+                bestScore = score;
+                best = static_cast<int>(i);
             }
         }
-        if (containerCount == 1 && onlySource != nullptr &&
-            holdsSingleRsSpline(*onlySource)) {
-            out[0].edges = cloneSourceWithChildren(*onlySource);
+        if (best >= 0) {
+            usedSources[static_cast<std::size_t>(best)] = 1;
+            std::vector<RS_Entity*> matched;
+            collectHatchLoopEdges(*sources[static_cast<std::size_t>(best)], matched);
+            for (RS_Entity* edge : matched) {
+                for (std::size_t i = 0; i < sourceEdges.size(); ++i) {
+                    if (sourceEdges[i] == edge)
+                        usedEdges[i] = 1;
+                }
+            }
+            item.edges = cloneSourceWithChildren(*sources[static_cast<std::size_t>(best)]);
+        } else {
+            item.edges = cloneMatchedSourceEdges(*item.edges, sourceEdges, usedEdges);
         }
     }
     return out;
