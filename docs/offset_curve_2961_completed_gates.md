@@ -647,7 +647,12 @@ remain the first code work on `master`. Restore is pushed on
 `9086457a2d70a770237ce75f52095c952dfbefba`. Tiny closed-polyline is
 recorded on `cursor/offset-tiny-closed-polyline-4f9f` at
 `d9f95aa20e4eac6bc7b346c7a09e102771c90cde`, with code
-`cd79420f4a3e70ac76d84493b6574844a8c59186`. Those heads stay
+`cd79420f4a3e70ac76d84493b6574844a8c59186`. Spline-points cut is
+pushed at `692ede2aeecf26264814d39d88c4ca8ff36abc86`, pair at
+`e8568bd2cd7bb42763503d35850dc14527f46b1e`, conic at
+`0ca358c96e93cc7844e3d23677b1cff5a91cb86f`, open spline intersection
+at `7e80a5b99d355a134d3b84a469f851d6ea1a78d3`, and spline trim at
+`07dfaf135bd100a82cbd5debd04ccad55136d9df`. Those heads stay
 uncredited. D remains 0/8 and H remains 0/5.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
