@@ -1314,53 +1314,9 @@ RS_FilterDXFRW::buildHatchSplineEdge(RS_EntityContainer *hatchLoop,
  * that geometrically distinct edges never stitch.
  */
 void RS_FilterDXFRW::snapSplineEdgeEndpoints(RS_EntityContainer *hatchLoop) {
-  if (hatchLoop == nullptr || hatchLoop->count() < 2)
-    return;
-  constexpr double kSnapWindow = 1e-7; // 10× ENDPOINT_TOLERANCE
-  const unsigned int n = hatchLoop->count();
-
-  auto setSplineEnd = [](LC_SplinePoints *sp, bool atFront,
-                         const RS_Vector &v) {
-    auto &d = sp->getData();
-    if (d.useControlPoints && !d.controlPoints.empty()) {
-      if (atFront)
-        d.controlPoints.front() = v;
-      else
-        d.controlPoints.back() = v;
-    } else if (!d.splinePoints.empty()) {
-      if (atFront)
-        d.splinePoints.front() = v;
-      else
-        d.splinePoints.back() = v;
-    }
-    sp->update();
-  };
-
-  for (unsigned int i = 0; i < n; ++i) {
-    RS_Entity *cur = hatchLoop->entityAt(i);
-    RS_Entity *nxt = hatchLoop->entityAt((i + 1) % n);
-    if (cur == nullptr || nxt == nullptr)
-      continue;
-
-    const bool curSpline = cur->rtti() == RS2::EntitySplinePoints;
-    const bool nxtSpline = nxt->rtti() == RS2::EntitySplinePoints;
-    if (curSpline == nxtSpline)
-      continue; // line-line or spline-spline
-
-    const RS_Vector curEnd = cur->getEndpoint();
-    const RS_Vector nxtBeg = nxt->getStartpoint();
-    const double gap = curEnd.distanceTo(nxtBeg);
-    if (gap <= 0.0 || gap >= kSnapWindow)
-      continue;
-
-    if (curSpline) {
-      setSplineEnd(static_cast<LC_SplinePoints *>(cur), /*atFront*/ false,
-                   nxtBeg);
-    } else {
-      setSplineEnd(static_cast<LC_SplinePoints *>(nxt), /*atFront*/ true,
-                   curEnd);
-    }
-  }
+  // H1: never weld a representable gap. A nonzero spline-line seam stays
+  // as authored; hatch validate refuses it instead of moving an endpoint.
+  (void)hatchLoop;
 }
 
 namespace {

@@ -55,6 +55,7 @@
 #include "rs_painter.h"
 #include "rs_pen.h"
 #include "rs_pattern.h"
+#include "rs_spline.h"
 #include "rs_vector.h"
 
 namespace {
@@ -112,10 +113,8 @@ namespace {
                 // Borrow only during this operation. Results clone the edges,
                 // never the native container or an alias of its owned children.
                 for (auto* edge : cache) visitOnce(edge);
-            } else if (entity->isAtomic()) {
+            } else if (entity->isAtomic() || entity->rtti() == RS2::EntitySpline) {
                 visitOnce(entity);
-            } else if (entity->rtti() == RS2::EntitySpline) {
-                RS_DEBUG->print(RS_Debug::D_WARNING, "LC_LoopUtils: Ordinary spline containers are unsupported boundaries");
             }
         }
         return true;
@@ -193,10 +192,11 @@ bool isClosed(const RS_Entity& en, double eps = 0.0) {
     return arc.getStartpoint().distanceTo(arc.getEndpoint()) <= eps;
   }
   case RS2::EntitySplinePoints: {
-    // Only LC_SplinePoints is atomic and reaches here. RS_Spline (rtti
-    // EntitySpline) is a container and is rejected by LoopExtractor's
-    // isAtomic() filter before it gets to isClosed().
     const auto& spline = static_cast<const LC_SplinePoints&>(en);
+    return spline.isClosed();
+  }
+  case RS2::EntitySpline: {
+    const auto& spline = static_cast<const RS_Spline&>(en);
     return spline.isClosed();
   }
   case RS2::EntityLine:
@@ -324,6 +324,9 @@ struct LoopExtractor::LoopData {
   // filter, join welding, the near-flat arc rule, isClosed() ends, chain
   // validation and the degenerate-area cut.
   double eps = 0.0;
+  // Join coincidence bound. Equals eps unless the hatch path supplies a
+  // tighter representable-gap bound.
+  double weldEps = 0.0;
   // Welded vertex ids per original edge. endId[e] and startId[e] exist only
   // for non-closed-atomic edges.
   std::unordered_map<const RS_Entity*, int> startId;
@@ -358,14 +361,15 @@ struct LoopExtractor::LoopData {
  * its own per-hatch tolerance from the input bbox and endpoint extrema (the
  * form used by LoopOptimizer and the test harness).
  */
-LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps) :
+LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps,
+                             double weldEps) :
                                                                 m_data(std::make_unique<LoopData>())
 {
   // First pass: record container-order index and gather candidate atomic edges.
   std::vector<RS_Entity*> candidates;
   std::size_t idx = 0;
   const bool usable = visitBoundaryEdges(edges, [&](RS_Entity* e) {
-      if (e && e->isAtomic()) {
+      if (e && (e->isAtomic() || e->rtti() == RS2::EntitySpline)) {
         candidates.push_back(e);
         m_data->order[e] = idx;
       }
@@ -407,6 +411,10 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps) :
     eps = hatchTolerance(diag, maxAbs);
   }
   m_data->eps = eps;
+  const bool exactJoins = weldEps > 0.0 && std::isfinite(weldEps);
+  m_data->weldEps = exactJoins ? weldEps : eps;
+  const double joinEps = m_data->weldEps;
+  const double closedEps = exactJoins ? joinEps : eps;
 
   // Second pass: filter by length, keep track of each kept edge's endpoint
   // slots in the global list, and record per-edge arc tolerance.
@@ -415,10 +423,11 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps) :
   std::unordered_map<const RS_Entity*, std::pair<int, int>> endpointIdx;
   constexpr double u = DBL_EPSILON / 2.0;
   for (RS_Entity* e : candidates) {
-    if (!(e->getLength() > eps)) continue;
+    const double minLength = exactJoins ? 0.0 : eps;
+    if (!(e->getLength() > minLength)) continue;
     m_data->unprocessed.push_back(e);
     m_data->processed[e] = false;
-    if (isClosed(*e, eps)) {
+    if (isClosed(*e, closedEps)) {
       // Closed atomic has no vertex ids and never enters adjacency.
       continue;
     }
@@ -426,8 +435,8 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps) :
     const int eSlot = sSlot + 1;
     endpoints.push_back(e->getStartpoint());
     endpoints.push_back(e->getEndpoint());
-    double tol = eps;
-    if (e->rtti() == RS2::EntityArc) {
+    double tol = joinEps;
+    if (!exactJoins && e->rtti() == RS2::EntityArc) {
       const auto& arc = static_cast<const RS_Arc&>(*e);
       const double absR = std::abs(arc.getRadius());
       const double absC = std::abs(arc.getCenter().x) + std::abs(arc.getCenter().y);
@@ -439,7 +448,7 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps) :
   }
 
   // Weld coincident endpoints using the per-edge arc tolerance where set.
-  m_data->weld = weldPoints(endpoints, eps, looseTol);
+  m_data->weld = weldPoints(endpoints, joinEps, looseTol);
 
   // Build the id → edges adjacency.
   m_data->adjacency.assign(m_data->weld.rep.size(), {});
@@ -688,6 +697,10 @@ bool LoopExtractor::validate() const {
         RS2::EntitySplinePoints) { // Closed spline (LC_SplinePoints only)
       auto spl = static_cast<LC_SplinePoints*>(e);
       return spl->isClosed();
+    }
+    if (type == RS2::EntitySpline) {
+      auto* spline = static_cast<RS_Spline*>(e);
+      return spline->isClosed();
     }
     if (type == RS2::EntityParabola) {  // Valid primitive
       auto para = static_cast<LC_Parabola*>(e);
@@ -1545,7 +1558,7 @@ bool LC_Loops::isEntityClosed(const RS_Entity* e) const {
                 auto outer = n.getOuterLoop();
                 if (outer) {
                     for (RS_Entity* e : *outer) {
-                        if (e != nullptr && e->isAtomic()) out.push_back(e);
+                        if (e != nullptr && (e->isAtomic() || e->rtti() == RS2::EntitySpline)) out.push_back(e);
                     }
                 }
                 for (const LC_Loops& c : n.getChildren()) walk(c);
@@ -2136,7 +2149,7 @@ void collectDupCandidates(const LC_Loops& node,
     c.eps = node.tolerance();
     if (c.loop != nullptr) {
         for (RS_Entity* e : *c.loop) {
-            if (e != nullptr && e->isAtomic()) {
+            if (e != nullptr && (e->isAtomic() || e->rtti() == RS2::EntitySpline)) {
                 c.edges.push_back(e);
                 c.perimeter += e->getLength();
             }

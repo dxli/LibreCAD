@@ -327,8 +327,13 @@ public:
    *
    * @param edges Container of edges to process.
    * @param eps   Per-hatch tolerance; <=0 means compute from the input.
+   * @param weldEps Join coincidence bound. <=0 keeps the legacy weld window
+   *        of eps, including the near-flat arc loose tolerance. A positive
+   *        value joins only endpoints that coincide within that bound and
+   *        keeps every positive-length edge.
    */
-  LoopExtractor(const RS_EntityContainer& edges, double eps = -1.0);
+  LoopExtractor(const RS_EntityContainer& edges, double eps = -1.0,
+                double weldEps = -1.0);
   ~LoopExtractor();
 
   /**

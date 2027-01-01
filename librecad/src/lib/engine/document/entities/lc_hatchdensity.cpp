@@ -221,7 +221,7 @@ void collectAtomicEdges(const LC_LoopUtils::LC_Loops& loops,
     const auto outer = loops.getOuterLoop();
     if (outer != nullptr) {
         for (const RS_Entity* e : *outer) {
-            if (e != nullptr && e->isAtomic()) out.push_back(e);
+            if (e != nullptr && (e->isAtomic() || e->rtti() == RS2::EntitySpline)) out.push_back(e);
         }
     }
     for (const auto& child : loops.getChildren()) {

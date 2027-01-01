@@ -35,10 +35,12 @@
 #include "lc_splinepoints.h"
 #include "lc_parabola.h"
 #include "rs_painter.h"
+#include "rs_spline.h"
 #include "rs_math.h"
 #include "rs_debug.h"
 
 #include <cmath>
+#include <vector>
 
 namespace {
 
@@ -129,6 +131,9 @@ void PathBuilder::append(RS_Entity* entity) {
     // was RS2::EntitySpline which never matched (RS_Spline is non-atomic
     // and a different class); the cast to LC_SplinePoints* was unsound.
     appended = appendSplinePoints(static_cast<LC_SplinePoints*>(entity));
+    break;
+  case RS2::EntitySpline:
+    appended = appendSpline(static_cast<RS_Spline*>(entity));
     break;
   case RS2::EntityParabola:
     appended = appendParabola(static_cast<LC_Parabola*>(entity));
@@ -359,6 +364,27 @@ bool PathBuilder::appendSplinePoints(LC_SplinePoints* spline) {
     m_path.quadTo(uiCtrl, uiEnd);
   }
   return emittedMoveTo ? true : fail();
+}
+
+bool PathBuilder::appendSpline(RS_Spline* spline) {
+  if (!spline || !m_painter)
+    return false;
+
+  std::vector<RS_Vector> points;
+  spline->fillStrokePoints(64, points);
+  if (points.size() < 2)
+    return false;
+  if (!appendStartPoint(points.front()))
+    return false;
+  for (std::size_t i = 1; i < points.size(); ++i) {
+    const QPointF uiPoint = toGuiPoint(points[i]);
+    if (!hasUsableVector(points[i]) || !hasUsablePoint(uiPoint))
+      return false;
+    m_path.lineTo(uiPoint);
+  }
+  if (spline->isClosed())
+    m_path.closeSubpath();
+  return true;
 }
 
 bool PathBuilder::appendParabola(LC_Parabola* parabola) {

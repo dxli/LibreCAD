@@ -51,14 +51,17 @@
 #include "rs_pattern.h"
 #include "rs_patternlist.h"
 #include "rs_pen.h"
+#include "rs_spline.h"
 
 namespace {
 
-// Removes entities whose length is at or below the per-hatch tolerance.
+// Drops only non-positive-length edges. A representable short edge stays;
+// dropping it would open a gap that H1 must not weld.
 void avoidZeroLength(std::vector<RS_Entity*>& container, double eps) {
+    (void)eps;
     container.erase(std::remove_if(container.begin(), container.end(),
-                                   [eps](RS_Entity* e) {
-                                       return e == nullptr || !(e->getLength() > eps);
+                                   [](RS_Entity* e) {
+                                       return e == nullptr || !(e->getLength() > 0.0);
                                    }),
                     container.end());
 }
@@ -80,9 +83,114 @@ bool isClosedAtomic(const RS_Entity& e) {
         const auto& sp = static_cast<const LC_SplinePoints&>(e);
         return sp.isClosed();
     }
+    case RS2::EntitySpline: {
+        const auto& spline = static_cast<const RS_Spline&>(e);
+        return spline.isClosed();
+    }
     default:
         return false;
     }
+}
+
+bool isHatchBoundaryEdge(const RS_Entity* entity) {
+    return entity != nullptr &&
+           (entity->isAtomic() || entity->rtti() == RS2::EntitySpline);
+}
+
+bool isClosedHatchEdge(const RS_Entity& entity) {
+    return isClosedAtomic(entity);
+}
+
+void collectHatchLoopEdges(const RS_EntityContainer& loop, std::vector<RS_Entity*>& edges) {
+    for (RS_Entity* entity : loop) {
+        if (entity == nullptr) continue;
+        if (isHatchBoundaryEdge(entity)) {
+            edges.push_back(entity);
+            continue;
+        }
+        if (!entity->isContainer()) continue;
+        lc::LC_ContainerTraverser traverser{
+            *static_cast<RS_EntityContainer*>(entity), RS2::ResolveAll};
+        for (RS_Entity* child : traverser.entities()) {
+            if (isHatchBoundaryEdge(child)) edges.push_back(child);
+        }
+    }
+}
+
+double coordinateUlp(double value) {
+    value = std::abs(value);
+    if (!(value > 0.0) || !std::isfinite(value)) {
+        value = 1.0;
+    }
+    const double above = std::nextafter(value, std::numeric_limits<double>::infinity());
+    return std::abs(above - value);
+}
+
+// Evaluation of a coincident join can differ by a few ulps. A 5e-11 gap is
+// many ulps at drawing scale and stays a representable gap.
+double hatchJoinBound(const std::vector<RS_Entity*>& edges) {
+    double scale = 0.0;
+    for (RS_Entity* edge : edges) {
+        if (edge == nullptr) continue;
+        if (isClosedHatchEdge(*edge)) {
+            const RS_Vector mn = edge->getMin();
+            const RS_Vector mx = edge->getMax();
+            if (mn.valid && mx.valid) {
+                scale = std::max({scale, std::abs(mn.x), std::abs(mn.y),
+                                  std::abs(mx.x), std::abs(mx.y)});
+            }
+            continue;
+        }
+        const RS_Vector start = edge->getStartpoint();
+        const RS_Vector end = edge->getEndpoint();
+        if (start.valid) {
+            scale = std::max({scale, std::abs(start.x), std::abs(start.y)});
+        }
+        if (end.valid) {
+            scale = std::max({scale, std::abs(end.x), std::abs(end.y)});
+        }
+    }
+    return 8.0 * coordinateUlp(scale);
+}
+
+bool hatchEndpointsCoincide(const RS_Vector& a, const RS_Vector& b, double bound) {
+    if (!a.valid || !b.valid) return false;
+    if (!std::isfinite(a.x) || !std::isfinite(a.y) ||
+        !std::isfinite(b.x) || !std::isfinite(b.y)) {
+        return false;
+    }
+    return a.distanceTo(b) <= bound;
+}
+
+bool hatchJoinsAreExact(const std::vector<RS_Entity*>& edges) {
+    if (edges.empty()) return false;
+    const double bound = hatchJoinBound(edges);
+    std::vector<RS_Vector> ends;
+    for (RS_Entity* edge : edges) {
+        if (edge == nullptr) return false;
+        if (isClosedHatchEdge(*edge)) continue;
+        const RS_Vector start = edge->getStartpoint();
+        const RS_Vector end = edge->getEndpoint();
+        if (!start.valid || !end.valid) return false;
+        ends.push_back(start);
+        ends.push_back(end);
+    }
+    if (ends.empty()) return true;
+    // Each open endpoint must meet exactly one other endpoint. Direction
+    // does not matter, and separate closed chains in one container are
+    // allowed. A representable gap leaves an unmatched endpoint.
+    std::vector<int> degree(ends.size(), 0);
+    for (std::size_t i = 0; i < ends.size(); ++i) {
+        for (std::size_t j = i + 1; j < ends.size(); ++j) {
+            if (!hatchEndpointsCoincide(ends[i], ends[j], bound)) continue;
+            ++degree[i];
+            ++degree[j];
+        }
+    }
+    for (int d : degree) {
+        if (d != 1) return false;
+    }
+    return true;
 }
 
 void collectSingle(std::vector<std::shared_ptr<RS_EntityContainer>>& collected,
@@ -227,17 +335,13 @@ bool RS_Hatch::validate() {
         double maxAbsCoord = 0.0;
         for (RS_Entity *en : loops) {
           std::vector<RS_Entity *> edges;
-          std::unordered_set<const RS_Entity *> seen;
-          lc::LC_ContainerTraverser traverser{
-              *static_cast<RS_EntityContainer *>(en), RS2::ResolveAll};
-          for (RS_Entity *entity : traverser.entities()) {
-            if (entity != nullptr && entity->isAtomic() && seen.insert(entity).second) {
-              edges.push_back(entity);
-            }
-          }
+          collectHatchLoopEdges(*static_cast<RS_EntityContainer *>(en), edges);
           avoidZeroLength(edges, preEps);
           if (edges.empty())
             continue;
+          if (!hatchJoinsAreExact(edges))
+            throw std::runtime_error(
+                "Loop optimization failed: representable gap");
 
           // A clone keeps its source's parent and layer, and so does every clone
           // made of it, down to the cached loops. Those outlive both: drop them.
@@ -289,7 +393,12 @@ bool RS_Hatch::validate() {
         // and run them through the geometry-aware LoopSorter.
         std::vector<LC_LoopUtils::ExtractedLoop> allExtracted;
         for (auto &cont : perContainerClones) {
-          LC_LoopUtils::LoopExtractor extractor{*cont, tolerance};
+          std::vector<RS_Entity*> extractedEdges;
+          for (RS_Entity* edge : *cont) {
+            if (edge != nullptr) extractedEdges.push_back(edge);
+          }
+          LC_LoopUtils::LoopExtractor extractor{
+              *cont, tolerance, hatchJoinBound(extractedEdges)};
           auto extracted = extractor.extractLoops();
           for (auto &el : extracted)
             allExtracted.push_back(std::move(el));
@@ -408,8 +517,8 @@ void appendExportLoops(const LC_LoopUtils::LC_Loops& node,
 }
 
 // True when the given source container holds one spline-family entity and
-// only straight-line remainder. validate() flattens splines with ResolveAll,
-// so the writer must preserve the original spline alongside its closing lines.
+// only straight-line remainder. The writer can hand that source container
+// through so the spline edge survives beside its closing lines.
 bool holdsSingleRsSpline(const RS_EntityContainer& container) {
     bool found = false;
     lc::LC_ContainerTraverser traverser{container, RS2::ResolveNone};
@@ -453,11 +562,9 @@ std::vector<RS_Hatch::ExportLoop> RS_Hatch::exportLoops() const {
     for (const auto& root : *m_orderedLoops)
         appendExportLoops(root, 0, m_pivot, m_loopAngle, out);
 
-    // One narrow exception: validate() flattens source entities with
-    // ResolveAll, so an RS_Spline reaches the tree as its chord lines.
     // When the hatch's own source has exactly one container and it holds
-    // one RS_Spline (any level), hand the writer the source container
-    // instead so the SPLINE edge survives the round trip.
+    // one RS_Spline (any level), hand the writer the source container so
+    // the SPLINE edge and any straight remainder stay in source order.
     if (out.size() == 1u) {
         const RS_EntityContainer* onlySource = nullptr;
         int containerCount = 0;

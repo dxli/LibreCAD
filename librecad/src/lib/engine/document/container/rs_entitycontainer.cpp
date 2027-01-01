@@ -40,6 +40,7 @@
 
 #include "lc_containertraverser.h"
 #include "lc_looputils.h"
+#include "lc_splinepoints.h"
 #include "qg_dialogfactory.h"
 #include "rs_block.h"
 #include "rs_blocklist.h"
@@ -57,6 +58,7 @@
 #include "rs_line.h"
 #include "rs_painter.h"
 #include "rs_solid.h"
+#include "rs_spline.h"
 #include "rs_vector.h"
 #include "lc_selectedset.h"
 
@@ -76,6 +78,10 @@ namespace {
                 return true;
             case RS2::EntityEllipse:
                 return !static_cast<RS_Ellipse*>(&entity)->isArc();
+            case RS2::EntitySpline:
+                return static_cast<RS_Spline*>(&entity)->isClosed();
+            case RS2::EntitySplinePoints:
+                return static_cast<LC_SplinePoints*>(&entity)->isClosed();
             default:
                 return false;
         }
@@ -2069,7 +2075,10 @@ double RS_EntityContainer::areaLineIntegral() const {
     for (unsigned i = 0; i < count(); ++i) {
         RS_Entity* e = m_entities.at(i);
         if (isClosedLoop(*e)) {
-            if (e->isContainer()) {
+            // A closed RS_Spline is a container of stroke lines, but it is
+            // one closed boundary edge. Subtracting it as a hole reverses
+            // the hatch area.
+            if (e->isContainer() && e->rtti() != RS2::EntitySpline) {
                 subArea += e->areaLineIntegral();
             }
             else {
@@ -2122,7 +2131,7 @@ LC_AreaMoments RS_EntityContainer::momentLineIntegrals(const RS_Vector& origin) 
     for (unsigned i = 0; i < count(); ++i) {
         RS_Entity* e = m_entities.at(i);
         if (isClosedLoop(*e)) {
-            if (e->isContainer()) {
+            if (e->isContainer() && e->rtti() != RS2::EntitySpline) {
                 subMoment += e->momentLineIntegrals(origin);
             } else {
                 closedMoment += e->momentLineIntegrals(origin);

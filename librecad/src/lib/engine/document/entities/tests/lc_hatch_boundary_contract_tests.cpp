@@ -67,22 +67,6 @@ int countAtomic(const RS_EntityContainer& container, const RS2::EntityType type)
     return count;
 }
 
-bool boundaryClosesGap(const RS_Hatch& hatch, const double gap) {
-    auto* boundary = hatch.getBoundaryContainer(0);
-    if (!boundary) return false;
-    bool sawOrigin = false;
-    bool sawGap = false;
-    for (RS_Entity* entity : *boundary) {
-        auto* line = dynamic_cast<RS_Line*>(entity);
-        if (!line) continue;
-        for (const RS_Vector& point : {line->getStartpoint(), line->getEndpoint()}) {
-            if (point.distanceTo({0.0, 0.0}) <= hatch.getTolerance()) sawOrigin = true;
-            if (point.distanceTo({gap, 0.0}) <= 1e-15) sawGap = true;
-        }
-    }
-    return sawOrigin && !sawGap;
-}
-
 } // namespace
 
 TEST_CASE("Hatch update keeps a closed rational spline source",
@@ -163,13 +147,13 @@ TEST_CASE("Rational and polynomial closed spline sources keep distinct loci",
     auto* ratBoundary = rational->getBoundaryContainer(0);
     REQUIRE(polyBoundary);
     REQUIRE(ratBoundary);
-    CHECK(countAtomic(*polyBoundary, RS2::EntitySpline) == 0);
-    CHECK(countAtomic(*ratBoundary, RS2::EntitySpline) == 0);
-    CHECK(countAtomic(*polyBoundary, RS2::EntityLine) > 0);
-    CHECK(countAtomic(*ratBoundary, RS2::EntityLine) > 0);
+    CHECK(countAtomic(*polyBoundary, RS2::EntitySpline) == 1);
+    CHECK(countAtomic(*ratBoundary, RS2::EntitySpline) == 1);
+    CHECK(countAtomic(*polyBoundary, RS2::EntityLine) == 0);
+    CHECK(countAtomic(*ratBoundary, RS2::EntityLine) == 0);
 }
 
-TEST_CASE("Validated hatch loops currently flatten a spline source to lines",
+TEST_CASE("Validated hatch loops keep a spline source without chord lines",
           "[hatch][h1][spline]") {
     REQUIRE(lc::test::application());
     auto hatch = std::unique_ptr<RS_Hatch>(solidHatch());
@@ -181,11 +165,11 @@ TEST_CASE("Validated hatch loops currently flatten a spline source to lines",
     REQUIRE(hatch->countAllLoops() >= 1);
     auto* boundary = hatch->getBoundaryContainer(0);
     REQUIRE(boundary);
-    CHECK(countAtomic(*boundary, RS2::EntitySpline) == 0);
-    CHECK(countAtomic(*boundary, RS2::EntityLine) > 0);
+    CHECK(countAtomic(*boundary, RS2::EntitySpline) == 1);
+    CHECK(countAtomic(*boundary, RS2::EntityLine) == 0);
 }
 
-TEST_CASE("exportLoops keeps one closed spline source and flattens two spline loops",
+TEST_CASE("exportLoops keeps one closed spline source and two spline loops",
           "[hatch][h1][spline]") {
     REQUIRE(lc::test::application());
     {
@@ -227,8 +211,8 @@ TEST_CASE("exportLoops keeps one closed spline source and flattens two spline lo
             splineEdges += countAtomic(*item.edges, RS2::EntitySpline);
             lineEdges += countAtomic(*item.edges, RS2::EntityLine);
         }
-        CHECK(splineEdges == 0);
-        CHECK(lineEdges > 0);
+        CHECK(splineEdges == 2);
+        CHECK(lineEdges == 0);
     }
 }
 
@@ -293,6 +277,59 @@ TEST_CASE("A hatch keeps outer and hole source loops after update",
     CHECK(sourceLoops == 2);
 }
 
+TEST_CASE("Individually reversed rectangle edges still validate",
+          "[hatch][h1]") {
+    REQUIRE(lc::test::application());
+    auto hatch = std::unique_ptr<RS_Hatch>(solidHatch());
+    auto* loop = new RS_EntityContainer(hatch.get());
+    loop->addEntity(new RS_Line(loop, {4, 0}, {0, 0}));
+    loop->addEntity(new RS_Line(loop, {4, 3}, {4, 0}));
+    loop->addEntity(new RS_Line(loop, {0, 3}, {4, 3}));
+    loop->addEntity(new RS_Line(loop, {0, 0}, {0, 3}));
+    hatch->addEntity(loop);
+    hatch->update();
+    REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    CHECK(hatch->getTotalArea() == Catch::Approx(12.0).margin(1e-9));
+    REQUIRE(loop->count() == 4);
+    auto* first = dynamic_cast<RS_Line*>(loop->entityAt(0));
+    REQUIRE(first);
+    CHECK(first->getStartpoint().distanceTo(RS_Vector(4, 0)) == 0.0);
+    CHECK(first->getEndpoint().distanceTo(RS_Vector(0, 0)) == 0.0);
+}
+
+TEST_CASE("A retained closed spline keeps degree, knot count and full multiplicity",
+          "[hatch][h1][spline]") {
+    REQUIRE(lc::test::application());
+    auto hatch = std::unique_ptr<RS_Hatch>(solidHatch());
+    auto* loop = new RS_EntityContainer(hatch.get());
+    auto* spline = closedBoxSpline(loop, 3, {1.0, 0.5, 1.0, 2.0});
+    loop->addEntity(spline);
+    hatch->addEntity(loop);
+    const int degree = spline->getDegree();
+    const auto knots = spline->getData().knotslist;
+    const auto weights = spline->getWeights();
+    hatch->update();
+    REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    auto* kept = firstSourceSpline(*hatch);
+    REQUIRE(kept);
+    CHECK(kept->getDegree() == degree);
+    CHECK(kept->getDegree() <= RS_Spline::MaxSupportedDegree);
+    CHECK(kept->getData().knotslist == knots);
+    CHECK(kept->getWeights() == weights);
+    CHECK(kept->isClosed());
+    REQUIRE_FALSE(knots.empty());
+    int startMultiplicity = 1;
+    for (std::size_t i = 1; i < knots.size() && knots[i] == knots[0]; ++i) {
+        ++startMultiplicity;
+    }
+    CHECK(startMultiplicity >= 1);
+    CHECK(startMultiplicity <= degree + 1);
+    auto* boundary = hatch->getBoundaryContainer(0);
+    REQUIRE(boundary);
+    CHECK(countAtomic(*boundary, RS2::EntitySpline) == 1);
+    CHECK(countAtomic(*boundary, RS2::EntityLine) == 0);
+}
+
 TEST_CASE("Reversed rectangle edges still validate without changing the source joins",
           "[hatch][h1]") {
     REQUIRE(lc::test::application());
@@ -324,7 +361,7 @@ TEST_CASE("Exact coincident rectangle joins validate",
         std::hypot(4.0, 3.0), 4.0)));
 }
 
-TEST_CASE("A 5e-11 hatch gap is currently welded by validate",
+TEST_CASE("A 5e-11 hatch gap refuses without welding",
           "[hatch][h1][gap]") {
     REQUIRE(lc::test::application());
     auto hatch = std::unique_ptr<RS_Hatch>(solidHatch());
@@ -336,12 +373,11 @@ TEST_CASE("A 5e-11 hatch gap is currently welded by validate",
     loop->addEntity(new RS_Line(loop, {0, 3}, {gap, 0}));
     hatch->addEntity(loop);
     hatch->update();
-    CHECK(hatch->getTolerance() > gap);
-    CHECK(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
+    CHECK(hatch->getUpdateError() != RS_Hatch::HATCH_OK);
     auto* last = dynamic_cast<RS_Line*>(loop->entityAt(3));
     REQUIRE(last);
-    CHECK(last->getEndpoint() == RS_Vector(gap, 0));
-    CHECK(boundaryClosesGap(*hatch, gap));
+    CHECK(last->getEndpoint().distanceTo(RS_Vector(gap, 0)) == 0.0);
+    CHECK(hatch->countAllLoops() == 0);
 }
 
 TEST_CASE("A representable hatch gap above the weld window currently refuses",

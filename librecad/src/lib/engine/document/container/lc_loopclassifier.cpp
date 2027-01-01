@@ -46,6 +46,7 @@
 #include "rs_line.h"
 #include "rs_math.h"
 #include "rs_point.h"
+#include "rs_spline.h"
 #include "rs_vector.h"
 
 namespace LC_LoopUtils {
@@ -670,6 +671,15 @@ void dispatchPieces(const RS_Entity& edge,
     case RS2::EntitySplinePoints:
         appendSplinePointsPieces(static_cast<const LC_SplinePoints&>(edge), va, vb, out);
         break;
+    case RS2::EntitySpline: {
+        const auto& spline = static_cast<const RS_Spline&>(edge);
+        std::vector<RS_Vector> points;
+        spline.fillStrokePoints(64, points);
+        for (std::size_t i = 1; i < points.size(); ++i) {
+            appendLinePiece(points[i - 1], points[i], out);
+        }
+        break;
+    }
     default:
         RS_DEBUG->print(RS_Debug::D_WARNING,
             "appendMonotonePieces: unsupported entity rtti %d",
@@ -824,6 +834,10 @@ bool isAtomicClosed(const RS_Entity& e) {
         const auto& sp = static_cast<const LC_SplinePoints&>(e);
         return sp.isClosed();
     }
+    case RS2::EntitySpline: {
+        const auto& spline = static_cast<const RS_Spline&>(e);
+        return spline.isClosed();
+    }
     default:
         return false;
     }
@@ -860,7 +874,7 @@ std::shared_ptr<const LoopGeometry> LoopGeometry::fromChain(
     // Collect atomic edges in the container's own order.
     std::vector<const RS_Entity*> edges;
     for (const RS_Entity* en : loop) {
-        if (en && en->isAtomic()) edges.push_back(en);
+        if (en && (en->isAtomic() || en->rtti() == RS2::EntitySpline)) edges.push_back(en);
     }
 
     // Pass per-edge va, vb from the vertex table if sizes line up; otherwise

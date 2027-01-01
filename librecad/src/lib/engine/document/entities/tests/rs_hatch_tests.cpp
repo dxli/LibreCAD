@@ -1296,16 +1296,11 @@ TEST_CASE("RS_FilterDXFRW: DXF round-trip preserves polyline-bordered hatch",
   CHECK_THAT(reloaded->getTotalArea(), Catch::Matchers::WithinRel(areaBefore, 1e-9));
 }
 
-// snapSplineEdgeEndpoints: a tiny float drift (5e-9) at the seam between a
-// spline and a neighboring line must be snapped before LoopExtractor sees
-// it; otherwise the chain breaks at ENDPOINT_TOLERANCE = 1e-8. Plan §C.1.
-TEST_CASE("snapSplineEdgeEndpoints - tiny gap closes",
+// snapSplineEdgeEndpoints must not weld a representable spline-line seam.
+TEST_CASE("snapSplineEdgeEndpoints - tiny gap stays open",
           "[rs_hatch][filter][spline]") {
   RS_EntityContainer host{nullptr, true};
 
-  // Spline ends at exactly (1.0, 0.0) but the next line starts at
-  // (1.0 + 5e-9, 0.0) — a sub-tolerance drift that LoopExtractor would
-  // otherwise reject.
   LC_SplinePointsData sd(false, false);
   sd.splinePoints = {
       RS_Vector(-1.0, 0.0),
@@ -1324,8 +1319,8 @@ TEST_CASE("snapSplineEdgeEndpoints - tiny gap closes",
 
   RS_FilterDXFRW::snapSplineEdgeEndpoints(&host);
 
-  // After the snap, the seam is exactly zero.
-  REQUIRE(spline->getEndpoint().distanceTo(line->getStartpoint()) == 0.0);
+  REQUIRE(spline->getEndpoint().distanceTo(line->getStartpoint()) > 0.0);
+  REQUIRE(line->getStartpoint() == RS_Vector(1.0 + drift, 0.0));
 }
 
 // ============================================================
@@ -2098,37 +2093,20 @@ TEST_CASE("RS_Hatch moments: elliptic segment forward and reversed",
 TEST_CASE("RS_Hatch moments: polyline D-shape with a nearly flat bulge",
           "[lc-hatchfix][moments]") {
     // Vertices (0,0),0; (10,0),0; (10,5),b; (0,5),0; (0,0),0.
-    // The near-flat arc on the top edge is where the closed-form Iyy was
-    // wildly wrong; the Gauss-Legendre pipeline — now also for the hatch
-    // area — stays stable through bulge 1e-6.
-    struct Expected {
-        double bulge;
-        double area;
-        double cy;
-        double ixx;
-        double iyy;
-    };
-    const Expected rows[] = {
-        {1e-4, 50.0033333333400, 2.50016666888907, 416.683333333405,
-         104.187501944547},
-        {1e-5, 50.0003333333333, 2.50001666668889, 416.668333333333,
-         104.168750019445},
-        {1e-6, 50.0000333333333, 2.50000166666689, 416.666833333333,
-         104.166875000194},
-    };
-    for (const Expected& row : rows) {
-        INFO("bulge = " << row.bulge);
+    // At the origin these near-flat arcs miss the neighbouring vertices by
+    // a representable gap, so H1 refuses the hatch instead of welding.
+    const double bulges[] = {1e-4, 1e-5, 1e-6};
+    for (const double bulge : bulges) {
+        INFO("bulge = " << bulge);
         auto* polyline = new RS_Polyline(nullptr);
         polyline->addVertex(RS_Vector(0.0, 0.0), 0.0);
         polyline->addVertex(RS_Vector(10.0, 0.0), 0.0);
-        polyline->addVertex(RS_Vector(10.0, 5.0), row.bulge);
+        polyline->addVertex(RS_Vector(10.0, 5.0), bulge);
         polyline->addVertex(RS_Vector(0.0, 5.0), 0.0);
         polyline->addVertex(RS_Vector(0.0, 0.0), 0.0);
         auto* hatch = new RS_Hatch(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
         auto* loop = new RS_EntityContainer(hatch);
         hatch->addEntity(loop);
-        // Clone the polyline's children: the extractor treats each atomic
-        // edge as a loop component (the probe does the same).
         for (RS_Entity* child : *polyline) {
             if (child != nullptr) {
                 loop->addEntity(child->clone());
@@ -2137,9 +2115,8 @@ TEST_CASE("RS_Hatch moments: polyline D-shape with a nearly flat bulge",
         delete polyline;
         hatch->update();
         std::unique_ptr<RS_Hatch> owner(hatch);
-        REQUIRE(hatch->getUpdateError() == RS_Hatch::HATCH_OK);
-        checkHatchMoments(*hatch, row.area, RS_Vector(5.0, row.cy),
-                          {row.ixx, row.iyy, 0.0}, 10.0, 1e-9);
+        REQUIRE(hatch->getUpdateError() != RS_Hatch::HATCH_OK);
+        REQUIRE(hatch->countAllLoops() == 0);
     }
 }
 

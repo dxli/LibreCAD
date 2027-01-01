@@ -1722,14 +1722,12 @@ TEST_CASE("A bulge-1e-7 edge neither drops the loop nor loosens eps",
           "[lc-hatchfix][nesting]") {
     // Hatch A: a 10x10 polyline square whose right edge has bulge 1e-7. The
     // sweep 4 * atan(1e-7) ~ 4e-7 is above the near-flat threshold, so the
-    // polyline builds an RS_Arc of radius ~2.5e7. Master's 1e-8 endpoint key
-    // loses the join between that arc and the top edge. The local arc
-    // tolerance max(eps, 64*u*(|c|+r)) ~ 3.6e-7 welds that gap and keeps the
-    // square.
+    // polyline builds an RS_Arc of radius ~2.5e7. That arc's endpoints miss
+    // the neighbouring vertices by a representable gap (about 5e-9 to 2e-8).
+    // H1 refuses the hatch instead of welding the gap with the old local
+    // arc tolerance max(eps, 64*u*(|c|+r)).
     //
-    // Hatch B: the same hatch without the bulge. Both must have the same
-    // per-hatch tolerance (the bulge contributes to M only through its chord
-    // ends, which coincide with the two neighbouring vertices).
+    // Hatch B: the same hatch without the bulge. Its joins stay coincident.
     //
     // The thin bar at (2, 2) - (8, 2.00015) is the inner island.
     auto buildHatch = [](double bulge) {
@@ -1753,46 +1751,19 @@ TEST_CASE("A bulge-1e-7 edge neither drops the loop nor loosens eps",
     auto a = buildHatch(1.0e-7);
     auto b = buildHatch(0.0);
 
-    REQUIRE(a->getUpdateError() == RS_Hatch::HATCH_OK);
+    REQUIRE(a->getUpdateError() != RS_Hatch::HATCH_OK);
+    REQUIRE(a->countAllLoops() == 0);
     REQUIRE(b->getUpdateError() == RS_Hatch::HATCH_OK);
-    REQUIRE(a->countAllLoops() == 2);
     REQUIRE(b->countAllLoops() == 2);
-    // A's and B's bbox diagonals differ only by the arc's sagitta
-    // (~5e-7 for a 10-unit chord with |b| = 1e-7); the per-hatch tolerance
-    // picks up that fraction of 1e-9 * D. Practical equality on the 1e-8
-    // scale is well within 1e-12 absolute.
-    REQUIRE_THAT(a->getTolerance(), WithinAbs(b->getTolerance(), 1e-12));
-
-    // The right edge is now an RS_Arc; the outer boundary still has 4 edges.
-    const RS_EntityContainer* aRoot = a->getBoundaryContainer(0);
-    REQUIRE(aRoot != nullptr);
-    REQUIRE(aRoot->count() == 4u);
-    bool sawArc = false;
-    for (unsigned i = 0; i < aRoot->count(); ++i) {
-        if (aRoot->entityAt(i)->rtti() == RS2::EntityArc) sawArc = true;
-    }
-    REQUIRE(sawArc);
-
-    // A - B equals the signed segment area of the arc; for b > 0 on a CCW
-    // square's right edge the segment bulges outward (positive). Compute it
-    // from the RS_Arc the polyline built: segment = r^2 / 2 * (theta - sin theta).
-    const double bulge = 1.0e-7;
-    const double theta = 4.0 * std::atan(bulge);
-    const double chord = 10.0;
-    const double radius = std::abs(chord / (2.0 * std::sin(theta / 2.0)));
-    const double segment = 0.5 * radius * radius * (theta - std::sin(theta));
-    const double delta = a->getTotalArea() - b->getTotalArea();
-    REQUIRE_THAT(delta, WithinAbs(segment, 3.0e-7));
 }
 
 // NOLINTNEXTLINE(readability-identifier-naming)
 TEST_CASE("An edge shorter than eps is dropped, one of 10 eps is kept",
           "[lc-hatchfix][nesting]") {
     // Square (0, 0) - (10, 10) whose bottom edge is split into three pieces by
-    // a tiny midpoint displacement delta. delta = 0.5*eps -> the middle piece
-    // is shorter than eps and the extractor drops it, leaving a 4-edge loop
-    // with area 100. delta = 10*eps -> the piece is kept and the loop has 6
-    // edges. eps for a square of diagonal ~14 at the origin is the 1e-8 floor,
+    // a tiny midpoint displacement delta. Both pieces stay: dropping the
+    // 0.5*eps piece would open a representable gap, and H1 does not weld that
+    // gap. eps for a square of diagonal ~14 at the origin is the 1e-8 floor,
     // so delta = 5e-9 and 1e-7 are the two cases.
     const double eps = 1.0e-8;
 
@@ -1815,7 +1786,7 @@ TEST_CASE("An edge shorter than eps is dropped, one of 10 eps is kept",
         auto h = buildHatch(0.5 * eps);
         REQUIRE(h->getUpdateError() == RS_Hatch::HATCH_OK);
         REQUIRE(h->countAllLoops() == 1);
-        REQUIRE(h->getBoundaryContainer(0)->count() == 5u);
+        REQUIRE(h->getBoundaryContainer(0)->count() == 6u);
         REQUIRE_THAT(h->getTotalArea(), WithinAbs(100.0, 1e-6));
     }
     SECTION("delta = 10 * eps") {

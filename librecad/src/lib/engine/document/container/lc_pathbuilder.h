@@ -41,6 +41,7 @@ class RS_Ellipse;
 
 class LC_SplinePoints;
 class LC_Parabola;
+class RS_Spline;
 
 namespace LC_LoopUtils {
 
@@ -107,6 +108,7 @@ private:
   bool appendCircle(RS_Circle* circle);
   bool appendEllipse(RS_Ellipse* ellipse);
   bool appendSplinePoints(LC_SplinePoints* spline);
+  bool appendSpline(RS_Spline* spline);
   bool appendParabola(LC_Parabola* parabola);
 
   RS_Painter* m_painter = nullptr;
