@@ -2924,6 +2924,7 @@ if (BUILD_TESTS)
         librecad/src/lib/engine/document/entities/tests/lc_polylineclosing_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_dimarrowtests.cpp
         librecad/src/lib/engine/document/entities/tests/rs_hatch_tests.cpp
+        librecad/src/lib/engine/document/entities/tests/lc_hatch_boundary_contract_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_secondmoment_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_hatchmovetests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_hatchdensity_tests.cpp
@@ -4192,6 +4193,7 @@ if (BUILD_TESTS)
         librecad_hatch_tests
         librecad/src/lib/engine/document/entities/tests/rs_hatch_tests.cpp)
     target_sources(librecad_hatch_tests PRIVATE
+        librecad/src/lib/engine/document/entities/tests/lc_hatch_boundary_contract_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_spline_precision_tests.cpp
         librecad/src/lib/filters/tests/lc_hatch_periodic_quadratic_tests.cpp
         librecad/src/lib/engine/document/container/tests/lc_loopclassifier_tests.cpp
