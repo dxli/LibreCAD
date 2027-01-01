@@ -88,6 +88,7 @@ on `master`. Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 | `cursor/offset-spline-points-parabola-ac86` | `dca87bb718a010a501cb7b19341ceaa459028a18` | based on `87052e33a` | Spline-points versus finite parabolas and hyperbolas pushed; uncredited |
 | `cursor/offset-spline-parabola-ac86` | `3ebda00c97beeb65fc06713bfc253cec084813c9` | based on `dca87bb71` | Spline versus finite parabolas and hyperbolas pushed; uncredited |
 | `cursor/offset-cubic-nearest-ac86` | `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` | based on `3ebda00c9` | Cubic nearest-point root pushed; uncredited |
+| `cursor/offset-spline-construction-ac86` | `181ddb6a66625beb7ff14033e21cc81c200c2f9b` | based on `3a8067cf8` | Spline versus construction line pushed; uncredited |
 
 The later spline heads above were omitted from plan head
 `791e35b5397c0a774043c7163d9725172657d513`. They stay uncredited.
@@ -102,14 +103,15 @@ spline-points dispatcher head is based on the spline-arc head, the
 spline-points bounded-arc head is based on the dispatcher head, the
 spline-points parabola head is based on the bounded-arc head, the
 spline-parabola head is based on the spline-points parabola head, and
-the cubic nearest-point head is based on the spline-parabola head.
+the cubic nearest-point head is based on the spline-parabola head, and
+the spline-construction head is based on the cubic nearest-point head.
 Do not rebase a pushed branch solely because `master` moved by that
 documentation merge.
 
 ### Review of completeness, correctness and readiness
 
 Reviewed on 2027-01-01 against `master`
-[`a5c2fda86`][current], plan head `d767c3072`, and the pushed
+[`a5c2fda86`][current], plan head `c9aa6f30e`, and the pushed
 uncredited heads. A focused pass on a pushed head is not this plan's
 closure evidence.
 
@@ -150,7 +152,12 @@ returns the opposite root and the entity reports each hit about
 `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` keeps the real root and
 publishes both hits. On that head, an `RS_Spline` still misses a
 construction line, and `RS_Information` still misses a polyline
-container even though each polyline child intersects. Fit intent A1.b/c and
+container even though each polyline child intersects. The
+spline-construction head
+`181ddb6a66625beb7ff14033e21cc81c200c2f9b` publishes the construction-line
+hits and stays uncredited. On that head, `RS_Information` still misses
+a polyline container even though each polyline child intersects.
+Fit intent A1.b/c and
 E1, D0, packaged interaction, AutoCAD, U3, F2 and F3 remain open.
 [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) and
 [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) remain open.
@@ -275,6 +282,19 @@ divide against the finite line returns two. A polyline whose only
 child is that finite line also misses the cubic through
 `RS_Information`, while the child line and a divide against the
 polyline container both publish the two hits.
+On `master`, that construction line and the finite line both return no
+hits against the cubic. On the new head the construction line publishes
+the two analytic hits, including when the two definition points sit
+between the crossings, `usesCurveIntersection` is true, and divide of
+the cubic against a drawing that holds the construction line returns
+the two hits. A construction line at `y=1.6` stays empty. `[spline-intersect]`
+passed 8 cases and 515 assertions, `[spline-trim]` 4 cases and 50
+assertions, and `[lc_division]` 12 cases and 94 assertions. The
+spline-construction head stays uncredited. On that head a polyline
+whose only child is the finite line still misses the cubic through
+`RS_Information`, while the child line and a divide against the
+polyline container both publish the two hits. The same polyline
+container also misses the quadratic spline-points peak.
 
 **Readiness.** No official Offset implementation pull request is open.
 The open LibreCAD pull requests are unrelated; draft
@@ -288,7 +308,8 @@ bounded-arc head sits on the uncredited dispatcher head. The
 spline-points parabola head sits on the uncredited bounded-arc head.
 The spline-parabola head sits on the uncredited spline-points
 parabola head. The cubic nearest-point head sits on the uncredited
-spline-parabola head. Tiny
+spline-parabola head. The spline-construction head sits on the
+uncredited cubic nearest-point head. Tiny
 closed-polyline and close-knot-spline sit on hatch history, and the
 hatch heads include retained-dimension history, so those stacked
 heads are not isolated official candidates. None of the pushed heads
@@ -298,8 +319,8 @@ intersect, spline trim, closed-spline intersection, spline-points
 and bounded-arc intersection, the spline-points dispatcher for
 `RS_Spline`, spline-points versus a bounded arc, spline-points
 versus a finite parabola or hyperbola, spline versus a finite
-parabola or hyperbola, the cubic nearest-point root, D, D.1–D.8, H
-and H1–H5 stay uncredited.
+parabola or hyperbola, the cubic nearest-point root, spline versus a
+construction line, D, D.1–D.8, H and H1–H5 stay uncredited.
 Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 
 Keep the [machine-readable inventory][inventory] separate from this plan.
@@ -360,7 +381,7 @@ scaled witnesses where the operation or changed code makes them meaningful.
 | Distance, grips and snaps | [Ellipse grips](../librecad/src/lib/engine/document/entities/lc_offsetcurvesnaps.cpp) support distance edits and Through. Generalized sources use spline reference points. The Properties dialog supports their signed distance. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged as [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed) and keeps spline and spline-points definitions through exact Mirror and uniform scale. | Resolve D0. Compare drag, no-op, refusal, transform, undo and reopen. Open [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) remains after that merge: a control-point edit can still drop the stored definition, and the issue's request for no new entity is still open. Other typed families and grip edits still fall back to ordinary geometry. |
 | Properties and source choice | `librecad_offset_properties_dialog_tests`, `librecad_offset_properties_sheet_tests` and `librecad_offset_update_source_tests '[i-update][action]'` exercise source selection and edits. The sheet restricts geometry edits to ellipse definitions. | Compare dialog, sheet, Quick Info and selection filters for valid, stale and undefined sources. Repick an unchanged line and check identity, selection and history. Reverse it as a control. Check single and batch rollback. |
 | Restore Original | [Restore](../librecad/src/actions/drawing/modify/lc_action_offsetcurve_restoreoriginal.cpp) constructs an ordinary ellipse. `librecad_tests '[i-restore][action]'` covers attributes, duplicate suppression and undo. | Verify type, attributes, duplicate handling, undo/redo and the [source change regression](#reproduced-correctness-gaps). |
-| Trim and Trim Two | `librecad_offset_trim_tests` covers actions. `librecad_offset_source_persistence_tests` covers source and fragment persistence. [#3493](https://github.com/LibreCAD/LibreCAD/pull/3493) applies the opt-in preview timeout to each worker request. | Verify that trimmed fragments stay ordinary through a second save and conversion. Undo before saving must restore the editable curve. Keep the original Trim observations open until individually resolved. Open and closed `RS_Spline` trim and divide still use display chords or miss the curve on `master`. The curve-trim head `07dfaf135bd100a82cbd5debd04ccad55136d9df`, the closed-spline head `397703feb8b3d3676f39af051f8200a1bae1a8b6`, the spline-arc head `1ad0fbd5ac01ad78043df5189f272faec6c306e5`, the spline-points dispatcher head `aab5c6505c8a7f1028d9aaf61d003dadf79ec211`, the spline-points bounded-arc head `87052e33afc1e5fc5839553fc4785d262f62cd9e`, the spline-points parabola head `dca87bb718a010a501cb7b19341ceaa459028a18`, the spline-parabola head `3ebda00c97beeb65fc06713bfc253cec084813c9` and the cubic nearest-point head `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` stay uncredited. |
+| Trim and Trim Two | `librecad_offset_trim_tests` covers actions. `librecad_offset_source_persistence_tests` covers source and fragment persistence. [#3493](https://github.com/LibreCAD/LibreCAD/pull/3493) applies the opt-in preview timeout to each worker request. | Verify that trimmed fragments stay ordinary through a second save and conversion. Undo before saving must restore the editable curve. Keep the original Trim observations open until individually resolved. Open and closed `RS_Spline` trim and divide still use display chords or miss the curve on `master`. The curve-trim head `07dfaf135bd100a82cbd5debd04ccad55136d9df`, the closed-spline head `397703feb8b3d3676f39af051f8200a1bae1a8b6`, the spline-arc head `1ad0fbd5ac01ad78043df5189f272faec6c306e5`, the spline-points dispatcher head `aab5c6505c8a7f1028d9aaf61d003dadf79ec211`, the spline-points bounded-arc head `87052e33afc1e5fc5839553fc4785d262f62cd9e`, the spline-points parabola head `dca87bb718a010a501cb7b19341ceaa459028a18`, the spline-parabola head `3ebda00c97beeb65fc06713bfc253cec084813c9`, the cubic nearest-point head `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` and the spline-construction head `181ddb6a66625beb7ff14033e21cc81c200c2f9b` stay uncredited. |
 | Render and derived operations | `lc_offsetcurve_cached_dispatch_tests.cpp` covers painter, pattern and hatch use of displayed geometry. | Close-knot is recorded on `cursor/offset-close-knot-spline-4f9f` at `9086457a2d70a770237ce75f52095c952dfbefba` and stays uncredited. Tiny closed-polyline reopen is recorded on `cursor/offset-tiny-closed-polyline-4f9f` at `d9f95aa20e4eac6bc7b346c7a09e102771c90cde` and stays uncredited. Spline-points cut, pair and conic heads, open `RS_Spline` intersection, and spline trim stay uncredited. Hatch topology stays open at H 0/5. Compare viewport and export after shared-path changes. |
 
 ### Open Offset issues after the post-#3193 merges
@@ -443,7 +464,8 @@ since [`d4c18a90a`][prior]. Restore is pushed on
    `RS_Information` drops them because the nearest-point cubic
    returns the opposite root. The uncredited cubic nearest-point head
    publishes both hits. An `RS_Spline` still misses a construction
-   line on that head, and `RS_Information` still misses a polyline
+   line on that head. The uncredited spline-construction head
+   publishes those hits. `RS_Information` still misses a polyline
    container.
    Spline-points cut, pair intersection and curved conic hits also
    remain open on `master`.
@@ -499,7 +521,7 @@ change and run the same selectors before and after it.
 | Order | First reviewable change or decision | Exit before moving on |
 | --- | --- | --- |
 | 1. Offset correctness | Reproduce [Restore and Through](#reproduced-correctness-gaps) separately on current `master`. | Test the failure and positive controls, including history for Restore and the work limits for Through. |
-| 2. Spline correctness | Pair a close but representable knot span with an unrepresentable interior. Trace import, clamping and evaluation on both. Keep open `RS_Spline` intersection, trim and divide on the curve. | Preserve one-sided geometry and derivatives or refuse without changing the drawing. Follow the [consumer checks](#spline-and-topology-regressions) before broadening admission. The closed-spline head, the spline-arc head, the spline-points dispatcher head, the spline-points bounded-arc head, the spline-points parabola head, the spline-parabola head and the cubic nearest-point head are pushed and stay uncredited. |
+| 2. Spline correctness | Pair a close but representable knot span with an unrepresentable interior. Trace import, clamping and evaluation on both. Keep open `RS_Spline` intersection, trim and divide on the curve. | Preserve one-sided geometry and derivatives or refuse without changing the drawing. Follow the [consumer checks](#spline-and-topology-regressions) before broadening admission. The closed-spline head, the spline-arc head, the spline-points dispatcher head, the spline-points bounded-arc head, the spline-points parabola head, the spline-parabola head, the cubic nearest-point head and the spline-construction head are pushed and stay uncredited. |
 | 3. Preview and import | Inject a failure after one valid result in a mixed batch. Exercise both the direct and worker paths. Keep the [#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) and [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) preview regressions. Recheck open [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) on a packaged ellipse Offset. | Check all roots, guides and owners together, then replay mutation, document switching and bounded import. Leave #3502 open until packaged click and mouse-move evidence exists. |
 | 4. Retained drawing state | Reproduce a transformed stale dimension with visible and hidden glyphs in a destination with conflicting resources. | Verify the staged tree, dependencies and rollback. Qualify hatch boundaries independently. |
 | 5. Fit intent | Maintainers decide A1.b/c and E1 semantics. Meanwhile reproduce equal-valued stale/current worker requests and characterize unsupported edits. | Prove verifier refusal and binding through callbacks before exposing edits. Use E3 edit results for 6.2 and 6.6, then qualify the selected representation under P1/P2. |
@@ -809,7 +831,7 @@ Record whether each input retains editability or reopens as ordinary geometry.
 
 ## 3. Other spline correctness — 100.0% (9/9 milestones, 3/3 gates)
 
-S1–S3 are complete for their recorded candidates. Their contracts, test matrices and receipts are in the [completed-work archive](offset_curve_2961_completed_gates.md#completed-spline-gates-s1s3). Preserve those behaviors and rerun affected checks when their inputs change. That 9/9 receipt does not close the later consumer rows on `master`. Close-knot is recorded below and stays uncredited. Tiny closed-polyline reopen is recorded below and stays uncredited. Spline-points cut, pair and conic, open `RS_Spline` intersection, spline trim, closed-spline intersection, spline versus spline-points or a bounded arc, the spline-points dispatcher for `RS_Spline`, spline-points versus a bounded arc, spline-points versus a finite parabola or hyperbola, spline versus a finite parabola or hyperbola, and the cubic nearest-point root are pushed and stay uncredited. See §5 for final checks.
+S1–S3 are complete for their recorded candidates. Their contracts, test matrices and receipts are in the [completed-work archive](offset_curve_2961_completed_gates.md#completed-spline-gates-s1s3). Preserve those behaviors and rerun affected checks when their inputs change. That 9/9 receipt does not close the later consumer rows on `master`. Close-knot is recorded below and stays uncredited. Tiny closed-polyline reopen is recorded below and stays uncredited. Spline-points cut, pair and conic, open `RS_Spline` intersection, spline trim, closed-spline intersection, spline versus spline-points or a bounded arc, the spline-points dispatcher for `RS_Spline`, spline-points versus a bounded arc, spline-points versus a finite parabola or hyperbola, spline versus a finite parabola or hyperbola, the cubic nearest-point root, and spline versus a construction line are pushed and stay uncredited. See §5 for final checks.
 
 ### Spline and topology regressions
 
@@ -988,7 +1010,10 @@ head. Spline versus a finite parabola or hyperbola is pushed on
 parabola head. The cubic nearest-point root is pushed on
 `cursor/offset-cubic-nearest-ac86` at
 `3a8067cf8ddc3bad79df4ef10a313e50ef25b199`, from that spline-parabola
-head. The
+head. Spline versus a construction line is pushed on
+`cursor/offset-spline-construction-ac86` at
+`181ddb6a66625beb7ff14033e21cc81c200c2f9b`, from that cubic
+nearest-point head. The
 older close-knot
 consumer head `cursor/offset-close-knot-4f9f` at
 `bbf8e2ce51b8553bf635cabcb1b59d0a2e8d08eb` remains pushed, superseded
