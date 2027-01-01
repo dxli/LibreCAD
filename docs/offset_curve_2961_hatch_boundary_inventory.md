@@ -113,6 +113,9 @@ end angle. Adding 360 degrees does not move the reconstructed endpoint.
 DXF and DWG reopen restore a control-net hatch spline as `RS_Spline`
 with the file degree, knots, weights, closed or periodic flag, and
 control order. Fit-point-only hatch edges stay `LC_SplinePoints`.
+A closed spline whose source closed and periodic flags were both false
+reopens with the periodic flag set, because hatch export writes both
+bits. `isClosed()` stays true. The join rule is unchanged.
 This does not weld a representable gap and does not insert a synthetic
 chord.
 
@@ -121,6 +124,8 @@ chord.
 | Mixed elliptic sector, including 20/130 clockwise and 200/340 counter-clockwise | Source import keeps the hatch; DXF reopen keeps the hatch and the sector area |
 | Wrapped 250/560 elliptic sector | Source import keeps the long sweep; export writes the unwrapped end; reopen keeps the hatch |
 | Mixed spline and line | DXF and DWG reopen restore the `RS_Spline` degree, knots, weights, open flag and edge direction; the independent locus stays |
+| Fit-point-only spline hatch | DXF import keeps the edge as `LC_SplinePoints`; a control-net spline hatch still imports as `RS_Spline` |
+| Closed spline with both source flags false | Hatch export writes closed and periodic bits; reopen sets the periodic flag; `isClosed()` stays true |
 | Rectangle island in one source container | Export writes two loops; DXF and DWG reopen keep two loops and area 32 |
 | Outer loop and hole | DXF and DWG export write two paths; reopen keeps two loops and area 32 |
 | Two spline loops, rational and polynomial | DXF and DWG reopen restore degree, knots, weights and the closed or periodic flag on every spline; independent loci stay |
@@ -141,6 +146,9 @@ chord.
   now reopen.
 - Fit-point-only hatch spline edges still import as `LC_SplinePoints`.
   Control-net hatch spline edges reopen as `RS_Spline`.
+- A closed spline whose source closed and periodic flags were both
+  false reopens with the periodic flag set, because hatch export writes
+  both bits. `isClosed()` stays true. The join rule is unchanged.
 
 H remains open. Closed-spline source retention, rectangle joins, hatch
 import refusal and source-preserving reopen cases do not close H1–H5.

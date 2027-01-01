@@ -21,6 +21,7 @@
 #include "lc_containertraverser.h"
 #include "lc_drwnullinterface.h"
 #include "lc_filtertestsupport.h"
+#include "lc_splinepoints.h"
 #include "libdwgr.h"
 #include "rs_ellipse.h"
 #include "rs_filterdxfrw.h"
@@ -219,6 +220,55 @@ RS_Hatch* addSolidHatch(RS_Graphic& graphic) {
     auto* hatch = new RS_Hatch(&graphic, RS_HatchData(true, 1.0, 0.0, QStringLiteral("SOLID")));
     graphic.addEntity(hatch);
     return hatch;
+}
+
+void writeFile(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream out(path);
+    REQUIRE(out);
+    out << text;
+    REQUIRE(out.good());
+}
+
+std::string dxfDocument(const std::string& entities) {
+    return
+        "0\nSECTION\n2\nHEADER\n0\nENDSEC\n"
+        "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n1\n"
+        "0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n"
+        "0\nSECTION\n2\nENTITIES\n" + entities + "0\nENDSEC\n0\nEOF\n";
+}
+
+std::string fitPointSplineLineHatchDxf() {
+    return dxfDocument(
+        "0\nHATCH\n8\n0\n100\nAcDbEntity\n100\nAcDbHatch\n"
+        "10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n"
+        "2\nSOLID\n70\n1\n71\n0\n91\n1\n92\n1\n93\n2\n"
+        "72\n4\n94\n2\n73\n0\n74\n0\n95\n0\n96\n0\n97\n5\n"
+        "11\n-1\n21\n0\n11\n-0.5\n21\n0.75\n11\n0\n21\n1\n"
+        "11\n0.5\n21\n0.75\n11\n1\n21\n0\n"
+        "72\n1\n10\n1\n20\n0\n11\n-1\n21\n0\n97\n0\n"
+        "75\n0\n76\n1\n98\n0\n");
+}
+
+std::string controlNetSplineLineHatchDxf() {
+    return dxfDocument(
+        "0\nHATCH\n8\n0\n100\nAcDbEntity\n100\nAcDbHatch\n"
+        "10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n"
+        "2\nSOLID\n70\n1\n71\n0\n91\n1\n92\n1\n93\n2\n"
+        "72\n4\n94\n2\n73\n0\n74\n0\n95\n6\n96\n3\n"
+        "40\n0\n40\n0\n40\n0\n40\n1\n40\n1\n40\n1\n"
+        "10\n-1\n20\n0\n10\n0\n20\n0.5\n10\n1\n20\n0\n97\n0\n"
+        "72\n1\n10\n1\n20\n0\n11\n-1\n21\n0\n97\n0\n"
+        "75\n0\n76\n1\n98\n0\n");
+}
+
+LC_SplinePoints* firstSplinePoints(RS_Hatch& hatch) {
+    for (RS_EntityContainer* loop : sourceLoops(hatch)) {
+        for (RS_Entity* edge : *loop) {
+            if (auto* spline = dynamic_cast<LC_SplinePoints*>(edge))
+                return spline;
+        }
+    }
+    return nullptr;
 }
 
 std::string ellipseSectorHatchDxf(double angle1, double angle2, bool ccw) {
@@ -431,6 +481,49 @@ TEST_CASE("A mixed spline and line hatch keeps knots weights and locus on DXF re
     requireSplineSource(*restored, *source);
     CHECK_FALSE(splineClosed(*read));
     CHECK(nearestStrokeDistance(*read, locus) <= 1e-3);
+}
+
+TEST_CASE("A fit-point hatch spline stays LC_SplinePoints and a control-net edge reopens as RS_Spline",
+          "[hatch][h3][dxf][spline][fit]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    lc::test::OutputDirectory out("h3_fit_point_dxf");
+
+    const auto fitFile = out.file("fit_point.dxf");
+    writeFile(fitFile, fitPointSplineLineHatchDxf());
+    RS_Graphic fitGraphic;
+    REQUIRE(lc::test::importDrawing(fitGraphic, fitFile, RS2::FormatDXFRW));
+    requireReopenedHatch(fitGraphic);
+    RS_Hatch* fitHatch = firstHatch(fitGraphic);
+    CHECK(countHatchEdges(*fitHatch, RS2::EntitySplinePoints) == 1);
+    CHECK(countHatchEdges(*fitHatch, RS2::EntitySpline) == 0);
+    CHECK(countHatchEdges(*fitHatch, RS2::EntityLine) == 1);
+    LC_SplinePoints* fitEdge = firstSplinePoints(*fitHatch);
+    REQUIRE(fitEdge);
+    CHECK_FALSE(fitEdge->getData().useControlPoints);
+    REQUIRE(fitEdge->getData().splinePoints.size() == 5);
+    CHECK(fitEdge->getData().splinePoints.front().x == Catch::Approx(-1.0));
+    CHECK(fitEdge->getData().splinePoints.front().y == Catch::Approx(0.0));
+    CHECK(fitEdge->getData().splinePoints.back().x == Catch::Approx(1.0));
+    CHECK(fitEdge->getData().splinePoints.back().y == Catch::Approx(0.0));
+    CHECK(fitHatch->getTotalArea() > 0.0);
+
+    const auto controlFile = out.file("control_net.dxf");
+    writeFile(controlFile, controlNetSplineLineHatchDxf());
+    RS_Graphic controlGraphic;
+    REQUIRE(lc::test::importDrawing(controlGraphic, controlFile, RS2::FormatDXFRW));
+    requireReopenedHatch(controlGraphic);
+    RS_Hatch* controlHatch = firstHatch(controlGraphic);
+    CHECK(countHatchEdges(*controlHatch, RS2::EntitySpline) == 1);
+    CHECK(countHatchEdges(*controlHatch, RS2::EntitySplinePoints) == 0);
+    CHECK(countHatchEdges(*controlHatch, RS2::EntityLine) == 1);
+    RS_Spline* controlEdge = firstSpline(*controlHatch);
+    REQUIRE(controlEdge);
+    CHECK(controlEdge->getDegree() == 2);
+    REQUIRE(controlEdge->getData().controlPoints.size() == 3);
+    CHECK(controlEdge->getData().controlPoints.front().x == Catch::Approx(-1.0));
+    CHECK(controlEdge->getData().controlPoints.back().x == Catch::Approx(1.0));
+    CHECK(controlHatch->getTotalArea() > 0.0);
 }
 
 TEST_CASE("A rectangle island in one source container exports two loops and reopens from DXF",
