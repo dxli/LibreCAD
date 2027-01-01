@@ -1239,15 +1239,15 @@ namespace {
 bool hatchTransformAccepted(const RS_Hatch& hatch) {
     // Dense, missing-pattern and disabled-update hatches keep their
     // compatibility state. An invalid contour after an enabled update
-    // refuses the staged copy.
+    // refuses the staged copy. A nonfinite area is not a valid hatch.
     if (!hatch.isUpdateEnabled())
-        return true;
+        return std::isfinite(hatch.getTotalArea());
     switch (hatch.getUpdateError()) {
     case RS_Hatch::HATCH_OK:
     case RS_Hatch::HATCH_TOO_DENSE:
     case RS_Hatch::HATCH_PATTERN_NOT_FOUND:
     case RS_Hatch::HATCH_TOO_SMALL:
-        return true;
+        return std::isfinite(hatch.getTotalArea());
     default:
         return false;
     }

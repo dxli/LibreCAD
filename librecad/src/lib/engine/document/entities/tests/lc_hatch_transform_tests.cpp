@@ -218,25 +218,7 @@ TEST_CASE("A second hatch copy failure refuses that source and keeps a sibling",
     CHECK_FALSE(source->isDeleted());
     CHECK(liveHatchCount(copies) == 1);
     REQUIRE_FALSE(secondCopyMessages.m_messages.isEmpty());
-
-    // One copy of offset max is accepted with HATCH_OK and a nan area.
-    // That accepted copy is not a valid hatch. The two-copy refusal above
-    // comes from the infinite second offset.
-    RS_Graphic single;
-    single.initForNewDocument();
-    RS_Hatch* once = addSolidRect(single, 0, 0, 4, 3);
-    RS_MoveData one;
-    one.offset = {std::numeric_limits<double>::max(), 0.0};
-    one.keepOriginals = true;
-    one.useCurrentLayer = false;
-    one.useCurrentAttributes = false;
-    LC_DocumentModificationBatch oneCopy;
-    RS_Modification::move(one, {once}, false, oneCopy);
-    REQUIRE(oneCopy.entitiesToAdd.size() == 1);
-    auto* accepted = static_cast<RS_Hatch*>(oneCopy.entitiesToAdd.front());
-    CHECK(accepted->getUpdateError() == RS_Hatch::HATCH_OK);
-    CHECK(std::isnan(accepted->getTotalArea()));
-    delete accepted;
+    CHECK(secondCopyMessages.m_messages.join('\n').contains(QStringLiteral("Hatch transform refused")));
 }
 
 TEST_CASE("A refused hatch move keeps the original in both keep-original modes",
@@ -262,6 +244,29 @@ TEST_CASE("A refused hatch move keeps the original in both keep-original modes",
         CHECK(liveHatchCount(graphic) == 1);
         CHECK(hatch->getMin().x == Catch::Approx(0.0).margin(1e-9));
         REQUIRE_FALSE(messages.m_messages.isEmpty());
+    }
+}
+
+TEST_CASE("A single max-offset hatch copy is refused and publishes nothing",
+          "[hatch][h4][move][refuse]") {
+    REQUIRE(lc::test::application());
+    for (const bool keepOriginals : {false, true}) {
+        CAPTURE(keepOriginals);
+        CommandMessages messages;
+        RS_Graphic graphic;
+        graphic.initForNewDocument();
+        RS_Hatch* hatch = addSolidRect(graphic, 0, 0, 4, 3);
+        RS_MoveData data;
+        data.offset = {std::numeric_limits<double>::max(), 0.0};
+        data.keepOriginals = keepOriginals;
+        data.useCurrentLayer = false;
+        data.useCurrentAttributes = false;
+        requireRefused(graphic, hatch, messages, [&](LC_DocumentModificationBatch& ctx) {
+            RS_Modification::move(data, {hatch}, false, ctx);
+            return ctx.success;
+        });
+        CHECK(hatch->getMin().x == Catch::Approx(0.0).margin(1e-9));
+        CHECK(std::isfinite(hatch->getTotalArea()));
     }
 }
 

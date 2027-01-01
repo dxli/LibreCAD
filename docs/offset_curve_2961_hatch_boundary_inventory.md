@@ -162,9 +162,10 @@ ANSI31 hatch loaded from the source pattern tree stays
 `HATCH_TOO_DENSE` and still moves. Missing-pattern and disabled-update
 hatches remain movable. Mirror and stretch stay on their own paths.
 Move does not change relative zero or report success when the hatch
-transform fails. A single max-offset copy is accepted with `HATCH_OK`
-and a nan area. That accepted copy is not a valid hatch. The two-copy
-refusal comes from the infinite second offset.
+transform fails. A staged hatch whose area is not finite is refused.
+A single max-offset copy publishes nothing, keeps the original in both
+keep-original modes, and reports `Hatch transform refused`. Two copies
+of that offset also publish nothing.
 
 H remains open. Closed-spline source retention, rectangle joins, hatch
 import refusal, source-preserving reopen cases and staged hatch
