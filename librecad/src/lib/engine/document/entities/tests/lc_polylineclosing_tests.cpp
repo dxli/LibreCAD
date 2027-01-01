@@ -219,6 +219,21 @@ TEST_CASE("A closed polyline keeps a deliberately authored tiny closing edge",
     CHECK(scaled.last()->getLength() == Catch::Approx(kAuthoredTiny * 2.0).margin(1e-12));
 }
 
+TEST_CASE("A closed polyline keeps authored closing edges at or below RS_TOLERANCE",
+          "[polyline][closing][tiny-closed]") {
+    for (const double gap : {1.0e-11, 5.0e-11, 1.0e-10}) {
+        CAPTURE(gap);
+        const RS_Polyline polyline = makeClosed({RS_Vector(0.0, 0.0), RS_Vector(1.0, 0.0),
+                                                 RS_Vector(1.0, 1.0), RS_Vector(gap, 0.0)});
+        CHECK(polyline.isClosed());
+        REQUIRE(polyline.count() == 4);
+        const RS_Entity* closing = polyline.last();
+        REQUIRE(closing != nullptr);
+        CHECK(closing->getLength() == Catch::Approx(gap).epsilon(1.0e-9));
+        CHECK(closing->getEndpoint().distanceTo(polyline.getStartpoint()) < 1e-15);
+    }
+}
+
 TEST_CASE("A closed polyline does not keep a roundoff closing gap",
           "[polyline][closing][tiny-closed]") {
     const RS_Polyline polyline = roundoffClosed();

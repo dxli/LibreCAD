@@ -48,9 +48,9 @@
 namespace {
 // A closing edge is omitted only when its length is a roundoff gap.
 // A zero-only test or raw endpoint equality would keep a one-ULP gap as a
-// leftover edge. The old 1e-4 cutoff also dropped a deliberately authored
-// edge such as 5e-5. The bound below follows coordinate scale and stays
-// well below that authored length.
+// leftover edge. A floor at RS_TOLERANCE (1e-10) also drops authored
+// representable edges such as 1e-11, 5e-11 and 1e-10. The bound below
+// follows coordinate scale and stays well below those authored lengths.
 bool isRoundoffClosingGap(const RS_Entity& vertex) {
     const double length = vertex.getLength();
     if (!std::isfinite(length) || !(length > 0.0)) {
@@ -60,8 +60,7 @@ bool isRoundoffClosingGap(const RS_Entity& vertex) {
     const RS_Vector end = vertex.getEndpoint();
     const double scale = std::max({1.0, std::abs(start.x), std::abs(start.y),
                                    std::abs(end.x), std::abs(end.y)});
-    const double roundoff = std::max(
-        RS_TOLERANCE, 64.0 * std::numeric_limits<double>::epsilon() * scale);
+    const double roundoff = 64.0 * std::numeric_limits<double>::epsilon() * scale;
     return length <= roundoff;
 }
 
