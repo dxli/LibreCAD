@@ -6,6 +6,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -15,6 +17,8 @@
 
 #include "lc_actiontestsupport.h"
 #include "lc_filtertestsupport.h"
+#include "lc_hatchdensity.h"
+#include "lc_hatchtestsupport.h"
 #include "rs_dialogfactory.h"
 #include "rs_dialogfactoryinterface.h"
 #include "rs_graphic.h"
@@ -89,6 +93,23 @@ RS_MoveData twoCopies(const RS_Vector& offset, bool keepOriginals) {
     data.useCurrentLayer = false;
     data.useCurrentAttributes = false;
     return data;
+}
+
+void requireRefused(RS_Graphic& drawing, RS_Hatch* hatch, CommandMessages& messages,
+                    const std::function<bool(LC_DocumentModificationBatch&)>& apply) {
+    lc::test::TestGraphicView view;
+    view.setDocument(&drawing);
+    const bool published = drawing.undoableModify(view.getViewPort(), [&](LC_DocumentModificationBatch& ctx) {
+        apply(ctx);
+        CHECK_FALSE(ctx.success);
+        CHECK(ctx.entitiesToAdd.isEmpty());
+        return ctx.success;
+    });
+    CHECK_FALSE(published);
+    CHECK_FALSE(hatch->isDeleted());
+    CHECK(liveHatchCount(drawing) == 1);
+    REQUIRE_FALSE(messages.m_messages.isEmpty());
+    CHECK(messages.m_messages.join('\n').contains(QStringLiteral("Hatch transform refused")));
 }
 
 } // namespace
@@ -197,6 +218,25 @@ TEST_CASE("A second hatch copy failure refuses that source and keeps a sibling",
     CHECK_FALSE(source->isDeleted());
     CHECK(liveHatchCount(copies) == 1);
     REQUIRE_FALSE(secondCopyMessages.m_messages.isEmpty());
+
+    // One copy of offset max is accepted with HATCH_OK and a nan area.
+    // That accepted copy is not a valid hatch. The two-copy refusal above
+    // comes from the infinite second offset.
+    RS_Graphic single;
+    single.initForNewDocument();
+    RS_Hatch* once = addSolidRect(single, 0, 0, 4, 3);
+    RS_MoveData one;
+    one.offset = {std::numeric_limits<double>::max(), 0.0};
+    one.keepOriginals = true;
+    one.useCurrentLayer = false;
+    one.useCurrentAttributes = false;
+    LC_DocumentModificationBatch oneCopy;
+    RS_Modification::move(one, {once}, false, oneCopy);
+    REQUIRE(oneCopy.entitiesToAdd.size() == 1);
+    auto* accepted = static_cast<RS_Hatch*>(oneCopy.entitiesToAdd.front());
+    CHECK(accepted->getUpdateError() == RS_Hatch::HATCH_OK);
+    CHECK(std::isnan(accepted->getTotalArea()));
+    delete accepted;
 }
 
 TEST_CASE("A refused hatch move keeps the original in both keep-original modes",
@@ -222,6 +262,73 @@ TEST_CASE("A refused hatch move keeps the original in both keep-original modes",
         CHECK(liveHatchCount(graphic) == 1);
         CHECK(hatch->getMin().x == Catch::Approx(0.0).margin(1e-9));
         REQUIRE_FALSE(messages.m_messages.isEmpty());
+    }
+}
+
+TEST_CASE("Hatch rotate rotate2 and moveRotate refuse a second copy in both keep-original modes",
+          "[hatch][h4][rotate][refuse]") {
+    REQUIRE(lc::test::application());
+    const double huge = std::numeric_limits<double>::max();
+
+    for (const bool keepOriginals : {false, true}) {
+        CAPTURE(keepOriginals);
+
+        {
+            CommandMessages messages;
+            RS_Graphic drawing;
+            drawing.initForNewDocument();
+            RS_Hatch* hatch = addSolidRect(drawing, 0, 0, 4, 3);
+            RS_RotateData rotate;
+            rotate.center = {0.0, 0.0};
+            rotate.angle = huge;
+            rotate.keepOriginals = keepOriginals;
+            rotate.multipleCopies = true;
+            rotate.number = 2;
+            rotate.useCurrentLayer = false;
+            rotate.useCurrentAttributes = false;
+            requireRefused(drawing, hatch, messages, [&](LC_DocumentModificationBatch& ctx) {
+                return RS_Modification::rotate(rotate, {hatch}, false, ctx);
+            });
+        }
+
+        {
+            CommandMessages messages;
+            RS_Graphic drawing;
+            drawing.initForNewDocument();
+            RS_Hatch* hatch = addSolidRect(drawing, 0, 0, 4, 3);
+            RS_Rotate2Data rotate2;
+            rotate2.center1 = {0.0, 0.0};
+            rotate2.center2 = {1.0, 0.0};
+            rotate2.angle1 = huge;
+            rotate2.angle2 = 0.1;
+            rotate2.keepOriginals = keepOriginals;
+            rotate2.multipleCopies = true;
+            rotate2.number = 2;
+            rotate2.useCurrentLayer = false;
+            rotate2.useCurrentAttributes = false;
+            requireRefused(drawing, hatch, messages, [&](LC_DocumentModificationBatch& ctx) {
+                return RS_Modification::rotate2(rotate2, {hatch}, false, ctx);
+            });
+        }
+
+        {
+            CommandMessages messages;
+            RS_Graphic drawing;
+            drawing.initForNewDocument();
+            RS_Hatch* hatch = addSolidRect(drawing, 0, 0, 4, 3);
+            RS_MoveRotateData moveRotate;
+            moveRotate.referencePoint = {0.0, 0.0};
+            moveRotate.offset = {huge, 0.0};
+            moveRotate.angle = 0.25;
+            moveRotate.keepOriginals = keepOriginals;
+            moveRotate.multipleCopies = true;
+            moveRotate.number = 2;
+            moveRotate.useCurrentLayer = false;
+            moveRotate.useCurrentAttributes = false;
+            requireRefused(drawing, hatch, messages, [&](LC_DocumentModificationBatch& ctx) {
+                return RS_Modification::moveRotate(moveRotate, {hatch}, false, ctx);
+            });
+        }
     }
 }
 
@@ -295,17 +402,21 @@ TEST_CASE("Dense missing-pattern and disabled-update hatches still move",
     REQUIRE(lc::test::application());
     REQUIRE(lc::test::ensureSettings());
 
+    lc::test::SourcePatterns patterns;
+    LC_HatchDensityPolicy policy;
+    policy.maxPieces = 1e5;
+    LC_HatchDensity::ScopedPolicy guard{policy};
+
     RS_Graphic denseDrawing;
     denseDrawing.initForNewDocument();
-    auto* dense = new RS_Hatch(&denseDrawing, RS_HatchData(false, 1.0e-4, 0.0, QStringLiteral("ANSI31")));
-    auto* denseLoop = new RS_EntityContainer(dense);
-    addRect(*denseLoop, 0, 0, 400, 400);
-    dense->addEntity(denseLoop);
+    auto denseOwned = lc::test::makePatternHatch(
+        QStringLiteral("ANSI31"), 1.0, 0.0,
+        {lc::test::rectRing(0.0, 0.0, 9990.0, 9990.0)}, &denseDrawing);
+    REQUIRE(denseOwned);
+    RS_Hatch* dense = denseOwned.release();
     denseDrawing.addEntity(dense);
-    dense->update();
-    if (dense->getUpdateError() != RS_Hatch::HATCH_TOO_DENSE) {
-        dense->setUpdateEnabled(false);
-    }
+    REQUIRE(dense->getUpdateError() == RS_Hatch::HATCH_TOO_DENSE);
+    CHECK(dense->isUpdateEnabled());
 
     RS_Graphic missingDrawing;
     missingDrawing.initForNewDocument();
@@ -343,8 +454,11 @@ TEST_CASE("Dense missing-pattern and disabled-update hatches still move",
     };
     moveOne(missingDrawing, missing);
     moveOne(disabledDrawing, disabled);
-    if (dense->getUpdateError() == RS_Hatch::HATCH_TOO_DENSE || !dense->isUpdateEnabled())
-        moveOne(denseDrawing, dense);
+    moveOne(denseDrawing, dense);
+    RS_Hatch* movedDense = firstHatch(denseDrawing);
+    REQUIRE(movedDense);
+    CHECK(movedDense->getUpdateError() == RS_Hatch::HATCH_TOO_DENSE);
+    CHECK(movedDense->isUpdateEnabled());
 }
 
 TEST_CASE("Hatch mirror and stretch stay outside the move transaction",

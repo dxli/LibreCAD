@@ -157,10 +157,14 @@ H4 stages every requested move, rotate, rotate2 and moveRotate copy of
 one source before publication. A second-copy failure refuses that
 source, keeps the original in both keep-original modes, and reports
 the refusal on the command line. A successful independent sibling
-still publishes. Preview does not publish a refused copy. Dense,
-missing-pattern and disabled-update hatches remain movable. Mirror and
-stretch stay on their own paths. Move does not change relative zero or
-report success when the hatch transform fails.
+still publishes. Preview does not publish a refused copy. A dense
+ANSI31 hatch loaded from the source pattern tree stays
+`HATCH_TOO_DENSE` and still moves. Missing-pattern and disabled-update
+hatches remain movable. Mirror and stretch stay on their own paths.
+Move does not change relative zero or report success when the hatch
+transform fails. A single max-offset copy is accepted with `HATCH_OK`
+and a nan area. That accepted copy is not a valid hatch. The two-copy
+refusal comes from the infinite second offset.
 
 H remains open. Closed-spline source retention, rectangle joins, hatch
 import refusal, source-preserving reopen cases and staged hatch
