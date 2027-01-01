@@ -126,13 +126,12 @@ double coordinateUlp(double value) {
     return std::abs(above - value);
 }
 
-// Evaluation of a coincident join can differ by a few ulps of the joined
-// endpoints. A far vertex on the same loop must not widen that bound: a
-// 5e-11 origin gap stays representable even when another corner is at 1e6.
-double hatchJoinBound(const RS_Vector& a, const RS_Vector& b) {
-    const double scale = std::max({std::abs(a.x), std::abs(a.y),
-                                   std::abs(b.x), std::abs(b.y)});
-    return 8.0 * coordinateUlp(scale);
+// Evaluation of a coincident join can differ by a few ulps of that axis.
+// The other axis must not widen the bound: a representable 5e-11 gap in y
+// stays open even when both endpoints sit at x = 1e6.
+bool hatchAxisCoincide(double a, double b) {
+    const double scale = std::max({std::abs(a), std::abs(b), 1.0});
+    return std::abs(a - b) <= 8.0 * coordinateUlp(scale);
 }
 
 bool hatchEndpointsCoincide(const RS_Vector& a, const RS_Vector& b) {
@@ -141,7 +140,7 @@ bool hatchEndpointsCoincide(const RS_Vector& a, const RS_Vector& b) {
         !std::isfinite(b.x) || !std::isfinite(b.y)) {
         return false;
     }
-    return a.distanceTo(b) <= hatchJoinBound(a, b);
+    return hatchAxisCoincide(a.x, b.x) && hatchAxisCoincide(a.y, b.y);
 }
 
 bool hatchJoinsAreExact(const std::vector<RS_Entity*>& edges) {
@@ -374,8 +373,8 @@ bool RS_Hatch::validate() {
         // and run them through the geometry-aware LoopSorter.
         std::vector<LC_LoopUtils::ExtractedLoop> allExtracted;
         for (auto &cont : perContainerClones) {
-          // Positive weldEps selects per-endpoint coincidence. The extractor
-          // ignores the magnitude so a far vertex cannot widen an origin join.
+          // Positive weldEps selects per-axis coincidence. The extractor
+          // ignores the magnitude so a far coordinate cannot widen a join.
           LC_LoopUtils::LoopExtractor extractor{*cont, tolerance, 1.0};
           auto extracted = extractor.extractLoops();
           for (auto &el : extracted)

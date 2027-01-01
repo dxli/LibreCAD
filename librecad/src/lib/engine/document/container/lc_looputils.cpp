@@ -181,22 +181,56 @@ double coordinateUlp(double value) {
   return std::abs(above - value);
 }
 
-double endpointJoinBound(const RS_Vector& point) {
-  if (!point.valid) return 0.0;
-  return 8.0 * coordinateUlp(std::max(std::abs(point.x), std::abs(point.y)));
+bool axisCoincide(double a, double b) {
+  const double scale = std::max({std::abs(a), std::abs(b), 1.0});
+  return std::abs(a - b) <= 8.0 * coordinateUlp(scale);
 }
 
-double edgeJoinBound(const RS_Entity& edge) {
-  const RS_Vector start = edge.getStartpoint();
-  const RS_Vector end = edge.getEndpoint();
-  double scale = 0.0;
-  if (start.valid) {
-    scale = std::max({scale, std::abs(start.x), std::abs(start.y)});
+bool endpointsCoincideExact(const RS_Vector& a, const RS_Vector& b) {
+  if (!a.valid || !b.valid) return false;
+  if (!std::isfinite(a.x) || !std::isfinite(a.y) ||
+      !std::isfinite(b.x) || !std::isfinite(b.y)) {
+    return false;
   }
-  if (end.valid) {
-    scale = std::max({scale, std::abs(end.x), std::abs(end.y)});
+  return axisCoincide(a.x, b.x) && axisCoincide(a.y, b.y);
+}
+
+LC_LoopUtils::WeldResult weldExactEndpoints(const std::vector<RS_Vector>& points) {
+  LC_LoopUtils::WeldResult result;
+  const int n = static_cast<int>(points.size());
+  result.id.assign(n, 0);
+  if (n == 0) return result;
+  std::vector<int> parent(n);
+  for (int i = 0; i < n; ++i) parent[i] = i;
+  auto root = [&](int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  for (int i = 0; i < n; ++i) {
+    for (int j = i + 1; j < n; ++j) {
+      if (!endpointsCoincideExact(points[i], points[j])) continue;
+      const int ri = root(i);
+      const int rj = root(j);
+      if (ri == rj) continue;
+      if (ri < rj) parent[rj] = ri;
+      else parent[ri] = rj;
+    }
   }
-  return 8.0 * coordinateUlp(scale);
+  std::unordered_map<int, int> rootToRep;
+  for (int i = 0; i < n; ++i) {
+    const int r = root(i);
+    auto it = rootToRep.find(r);
+    if (it == rootToRep.end()) {
+      const int repIdx = static_cast<int>(result.rep.size());
+      rootToRep[r] = repIdx;
+      result.rep.push_back(points[r]);
+    }
+    result.id[i] = rootToRep[r];
+  }
+  return result;
 }
 
 bool isClosed(const RS_Entity& en, double eps = 0.0) {
@@ -440,8 +474,9 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps,
   }
   m_data->eps = eps;
   const bool exactJoins = weldEps > 0.0 && std::isfinite(weldEps);
-  // Exact joins ignore the weldEps magnitude. Each endpoint carries its own
-  // 8-ulp bound so a far vertex cannot weld a representable origin gap.
+  // Exact joins ignore the weldEps magnitude. Each axis of the joined
+  // endpoints carries its own 8-ulp bound so a far coordinate cannot weld
+  // a representable gap on the other axis.
   m_data->weldEps = exactJoins ? weldEps : eps;
   const double joinEps = exactJoins ? std::numeric_limits<double>::min() : eps;
 
@@ -456,8 +491,14 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps,
     if (!(e->getLength() > minLength)) continue;
     m_data->unprocessed.push_back(e);
     m_data->processed[e] = false;
-    const double closedEps = exactJoins ? edgeJoinBound(*e) : eps;
-    if (isClosed(*e, closedEps)) {
+    const double closedEps = exactJoins ? 0.0 : eps;
+    bool closed = isClosed(*e, closedEps);
+    if (exactJoins && !closed &&
+        (e->rtti() == RS2::EntityArc || e->rtti() == RS2::EntityEllipse)) {
+      closed = isClosed(*e, std::numeric_limits<double>::infinity()) &&
+               endpointsCoincideExact(e->getStartpoint(), e->getEndpoint());
+    }
+    if (closed) {
       // Closed atomic has no vertex ids and never enters adjacency.
       continue;
     }
@@ -469,10 +510,7 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps,
     endpoints.push_back(end);
     double startTol = joinEps;
     double endTol = joinEps;
-    if (exactJoins) {
-      startTol = endpointJoinBound(start);
-      endTol = endpointJoinBound(end);
-    } else if (e->rtti() == RS2::EntityArc) {
+    if (!exactJoins && e->rtti() == RS2::EntityArc) {
       const auto& arc = static_cast<const RS_Arc&>(*e);
       const double absR = std::abs(arc.getRadius());
       const double absC = std::abs(arc.getCenter().x) + std::abs(arc.getCenter().y);
@@ -485,7 +523,10 @@ LoopExtractor::LoopExtractor(const RS_EntityContainer& edges, double eps,
   }
 
   // Weld coincident endpoints using the per-edge arc tolerance where set.
-  m_data->weld = weldPoints(endpoints, joinEps, looseTol);
+  // Exact joins use a per-axis 8-ulp test so a large x cannot hide a
+  // representable y gap.
+  m_data->weld = exactJoins ? weldExactEndpoints(endpoints)
+                            : weldPoints(endpoints, joinEps, looseTol);
 
   // Build the id → edges adjacency.
   m_data->adjacency.assign(m_data->weld.rep.size(), {});
