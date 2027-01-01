@@ -13727,10 +13727,22 @@ bool DRW_Hatch::parseCode(int code, const std::unique_ptr<dxfReader>& reader){
     case 40:
         // Spline edge: 40 is a knot value (occurs nknots times).
         if (spline) {
-            if (spline->knotslist.size() >= static_cast<std::size_t>(kMaxHatchItems)
-                || (m_dxfSplineKnotCountExpected >= 0
-                    && spline->knotslist.size()
-                        >= static_cast<std::size_t>(m_dxfSplineKnotCountExpected)))
+            const bool knotsComplete = m_dxfSplineKnotCountExpected >= 0
+                && spline->knotslist.size()
+                    >= static_cast<std::size_t>(m_dxfSplineKnotCountExpected);
+            // LibreDWG hatch spline edges write each rational weight as 40
+            // after the matching control point. Standard DXF uses 42.
+            if (knotsComplete) {
+                if ((spline->flags & 0x4) == 0
+                    || spline->weightlist.size() >= static_cast<std::size_t>(kMaxHatchItems)
+                    || (m_dxfSplineControlCountExpected >= 0
+                        && spline->weightlist.size()
+                            >= static_cast<std::size_t>(m_dxfSplineControlCountExpected)))
+                    return false;
+                spline->weightlist.push_back(reader->getDouble());
+                break;
+            }
+            if (spline->knotslist.size() >= static_cast<std::size_t>(kMaxHatchItems))
                 return false;
             spline->knotslist.push_back(reader->getDouble());
             break;

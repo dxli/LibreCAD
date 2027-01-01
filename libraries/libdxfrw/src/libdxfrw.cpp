@@ -8567,11 +8567,28 @@ bool dxfRW::processLType() {
         if (!ltype.validateDxf())
             return false;
         if (ltype.handle != 0 && !ltype.name.empty()) {
-            if (pendingLineTypeNames.find(ltype.handle)
-                    != pendingLineTypeNames.end()
-                || m_readingContext.lineTypeNameMap.find(ltype.handle)
-                    != m_readingContext.lineTypeNameMap.end())
+            const auto pending = pendingLineTypeNames.find(ltype.handle);
+            const auto published =
+                m_readingContext.lineTypeNameMap.find(ltype.handle);
+            const std::string *priorName = nullptr;
+            if (pending != pendingLineTypeNames.end())
+                priorName = &pending->second;
+            else if (published != m_readingContext.lineTypeNameMap.end())
+                priorName = &published->second;
+            if (priorName != nullptr) {
+                // LibreDWG DXF conversion can repeat BYBLOCK and BYLAYER with
+                // the same standard handles. Keep the first record and skip
+                // an identical standard repeat. A reused handle with a
+                // different name is still refused.
+                const bool standardRepeat =
+                    dxfKeywordEquals(*priorName, ltype.name.c_str())
+                    && (dxfKeywordEquals(ltype.name, "BYBLOCK")
+                        || dxfKeywordEquals(ltype.name, "BYLAYER")
+                        || dxfKeywordEquals(ltype.name, "CONTINUOUS"));
+                if (standardRepeat)
+                    return true;
                 return false;
+            }
             pendingLineTypeNames.emplace(ltype.handle, ltype.name);
         }
         pendingLTypes.push_back(ltype);

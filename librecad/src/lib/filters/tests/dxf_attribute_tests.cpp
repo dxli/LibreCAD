@@ -1154,6 +1154,54 @@ TEST_CASE("DXF reader rejects duplicate LTYPE handles",
   CHECK(capture.m_callCount == 0);
 }
 
+TEST_CASE("DXF reader maps LibreDWG packed DIMSTYLE colors",
+          "[dxf][table][dimstyle]") {
+  const std::string dxf =
+      "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1018\n0\nENDSEC\n"
+      "0\nSECTION\n2\nTABLES\n"
+      "0\nTABLE\n2\nDIMSTYLE\n70\n1\n"
+      "0\nDIMSTYLE\n105\n15\n2\nSTANDARD\n70\n0\n"
+      "176\n-1056964608\n177\n-1056964608\n178\n-1056964608\n"
+      "0\nENDTAB\n0\nENDSEC\n0\nEOF\n";
+
+  class DimStyleCapture : public StubInterface {
+  public:
+    int m_callCount = 0;
+    int m_dimclrd = -1;
+    int m_dimclre = -1;
+    int m_dimclrt = -1;
+    void addDimStyle(const DRW_Dimstyle &style) override {
+      ++m_callCount;
+      m_dimclrd = style.dimclrd;
+      m_dimclre = style.dimclre;
+      m_dimclrt = style.dimclrt;
+    }
+  } capture;
+
+  REQUIRE(tryReadDxf(dxf, capture, "lc_libredwg_dimstyle_color.dxf"));
+  CHECK(capture.m_callCount == 1);
+  CHECK(capture.m_dimclrd == 0);
+  CHECK(capture.m_dimclre == 0);
+  CHECK(capture.m_dimclrt == 0);
+}
+
+TEST_CASE("DXF reader keeps the first repeated standard LTYPE record",
+          "[dxf][table][ltype]") {
+  const std::string dxf =
+      "0\nSECTION\n2\nTABLES\n"
+      "0\nTABLE\n2\nLTYPE\n70\n5\n"
+      "0\nLTYPE\n5\nF\n2\nBYBLOCK\n70\n0\n3\n\n72\n65\n73\n0\n40\n0.0\n"
+      "0\nLTYPE\n5\n10\n2\nBYLAYER\n70\n0\n3\n\n72\n65\n73\n0\n40\n0.0\n"
+      "0\nLTYPE\n5\nF\n2\nBYBLOCK\n70\n0\n3\n\n72\n65\n73\n0\n40\n0.0\n"
+      "0\nLTYPE\n5\n10\n2\nBYLAYER\n70\n0\n3\n\n72\n65\n73\n0\n40\n0.0\n"
+      "0\nLTYPE\n5\n11\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n"
+      "0\nENDTAB\n0\nENDSEC\n0\nEOF\n";
+
+  LTypeCapture capture;
+  REQUIRE(tryReadDxf(dxf, capture, "lc_repeated_standard_ltype.dxf"));
+  CHECK(capture.m_callCount == 3);
+}
+
 TEST_CASE("DXF reader rejects an unexpected LTYPE table boundary",
           "[dxf][table][malformed]") {
   const std::string dxf =

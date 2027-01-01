@@ -67,6 +67,30 @@ bool isUnambiguousDxfHandleCode(int code) {
            (code >= 480 && code <= 481);
 }
 
+bool parseAsciiInt32(const std::string& text, std::int32_t& value) {
+    char *end = nullptr;
+    errno = 0;
+    const long long parsed = std::strtoll(text.c_str(), &end, 10);
+    while (end != nullptr && *end != '\0'
+           && std::isspace(static_cast<unsigned char>(*end))) {
+        ++end;
+    }
+    if (end == text.c_str() || end == nullptr || *end != '\0'
+        || errno == ERANGE
+        || parsed < std::numeric_limits<std::int32_t>::min()
+        || parsed > std::numeric_limits<std::int32_t>::max()) {
+        return false;
+    }
+    value = static_cast<std::int32_t>(parsed);
+    return true;
+}
+
+bool isPackedDwgColor(std::int32_t value) {
+    const std::uint32_t method = static_cast<std::uint32_t>(value) >> 24;
+    return method == 0xC0 || method == 0xC1 || method == 0xC2
+        || method == 0xC3 || method == 0xC8;
+}
+
 
 // Group-code value types.
 //
@@ -192,7 +216,21 @@ bool dxfReader::readRec(int *codeData) {
     switch (dxfValueKindForCode(code)) {
     case DxfValueKind::Str:    valueOk = readString(); break;
     case DxfValueKind::Dbl:    valueOk = readDouble(); break;
-    case DxfValueKind::I16:    valueOk = readInt16();  break;
+    case DxfValueKind::I16:
+        valueOk = readInt16();
+        // LibreDWG R2004+ DXF can write DIMSTYLE colors 176-178 as packed
+        // DWG CmColor values such as ByBlock 0xC1000000. Those do not fit
+        // the usual 16-bit field, so keep a recognized packed color.
+        if (!valueOk && skip
+            && (code == 176 || code == 177 || code == 178)) {
+            std::int32_t packed = 0;
+            if (parseAsciiInt32(rawData, packed) && isPackedDwgColor(packed)) {
+                type = INT32;
+                intData = packed;
+                valueOk = true;
+            }
+        }
+        break;
     case DxfValueKind::I32:    valueOk = readInt32();  break;
     case DxfValueKind::I64:    valueOk = readInt64();  break;
     case DxfValueKind::Bln:    valueOk = readBool();   break;

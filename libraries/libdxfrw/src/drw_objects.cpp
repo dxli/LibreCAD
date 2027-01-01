@@ -47,6 +47,22 @@ bool readDxfIntInRange(const std::unique_ptr<dxfReader>& reader,
     return value >= minimum && value <= maximum;
 }
 
+int dxfDimstyleColorIndex(int value) {
+    const std::uint32_t packed = static_cast<std::uint32_t>(value);
+    switch (packed >> 24) {
+    case dwgColor::BYLAYER:
+    case dwgColor::RGB:
+    case dwgColor::WINDOW_BG:
+        return 256;
+    case dwgColor::BYBLOCK:
+        return 0;
+    case dwgColor::ACIS:
+        return static_cast<int>(packed & 0xFFu);
+    default:
+        return value;
+    }
+}
+
 // R12 stores the DXF-facing ratio directly. R13 and later store the
 // product of ratio and view height in the DWG body.
 double decodeVportAspectRatio(DRW::Version version, double height,
@@ -2719,13 +2735,13 @@ bool DRW_Dimstyle::parseCode(int code, const std::unique_ptr<dxfReader>& reader)
         dimsoxd = reader->getInt32();
         break;
     case 176:
-        dimclrd = reader->getInt32();
+        dimclrd = dxfDimstyleColorIndex(reader->getInt32());
         break;
     case 177:
-        dimclre = reader->getInt32();
+        dimclre = dxfDimstyleColorIndex(reader->getInt32());
         break;
     case 178:
-        dimclrt = reader->getInt32();
+        dimclrt = dxfDimstyleColorIndex(reader->getInt32());
         break;
     case 179:
         dimadec = reader->getInt32();
@@ -3314,6 +3330,16 @@ bool DRW_Dimstyle::parseDwg(DRW::Version version, dwgBuffer *buf, std::uint32_t 
 */
 bool DRW_LType::parseCode(int code, const std::unique_ptr<dxfReader>& reader){
     switch (code) {
+    case DRW::dxfCode::HANDLE:
+        if (!reader->isValidHandleString())
+            return false;
+        handle = reader->getHandleString();
+        // LibreDWG can repeat BYBLOCK and BYLAYER with the first record's
+        // handle. Keep the parsed handle even when it is already registered
+        // so processLType can keep that first standard record or refuse a
+        // conflicting reuse.
+        reader->registerSelfHandle();
+        break;
     case 3:
         desc = reader->getUtf8String();
         break;

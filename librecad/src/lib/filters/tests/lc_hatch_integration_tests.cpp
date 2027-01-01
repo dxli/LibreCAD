@@ -5,11 +5,14 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -88,6 +91,143 @@ void writeText(const std::filesystem::path& file, const std::string& text) {
     out << text;
 }
 
+std::string readText(const std::filesystem::path& file) {
+    std::ifstream in(file);
+    REQUIRE(in);
+    return std::string(std::istreambuf_iterator<char>(in),
+                       std::istreambuf_iterator<char>());
+}
+
+std::string trimDxfToken(const std::string& text) {
+    std::size_t begin = 0;
+    while (begin < text.size()
+           && std::isspace(static_cast<unsigned char>(text[begin])))
+        ++begin;
+    std::size_t end = text.size();
+    while (end > begin
+           && std::isspace(static_cast<unsigned char>(text[end - 1])))
+        --end;
+    return text.substr(begin, end - begin);
+}
+
+std::string upperDxfToken(std::string text) {
+    for (char& ch : text)
+        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    return text;
+}
+
+std::string repeatStandardLineTypes(const std::string& dxf) {
+    std::istringstream in(dxf);
+    std::vector<std::string> lines;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        lines.push_back(line);
+    }
+
+    std::ostringstream out;
+    int copies = 0;
+    for (std::size_t i = 0; i < lines.size();) {
+        const bool recordStart = i + 1 < lines.size()
+            && trimDxfToken(lines[i]) == "0"
+            && upperDxfToken(trimDxfToken(lines[i + 1])) == "LTYPE";
+        if (!recordStart) {
+            out << lines[i] << '\n';
+            ++i;
+            continue;
+        }
+
+        std::size_t end = i + 2;
+        std::string name;
+        while (end + 1 < lines.size() && trimDxfToken(lines[end]) != "0") {
+            if (trimDxfToken(lines[end]) == "2")
+                name = upperDxfToken(trimDxfToken(lines[end + 1]));
+            end += 2;
+        }
+        for (std::size_t j = i; j < end; ++j)
+            out << lines[j] << '\n';
+        if (name == "BYBLOCK" || name == "BYLAYER") {
+            for (std::size_t j = i; j < end; ++j)
+                out << lines[j] << '\n';
+            ++copies;
+        }
+        i = end;
+    }
+    REQUIRE(copies >= 2);
+    return out.str();
+}
+
+std::string writeHatchSplineWeightsAsGroup40(const std::string& dxf) {
+    std::istringstream in(dxf);
+    std::vector<std::string> lines;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        lines.push_back(line);
+    }
+
+    std::ostringstream out;
+    bool inHatch = false;
+    bool inSplineEdge = false;
+    int knotsExpected = -1;
+    int knotsSeen = 0;
+    int rewritten = 0;
+    for (std::size_t i = 0; i + 1 < lines.size(); i += 2) {
+        const std::string code = trimDxfToken(lines[i]);
+        const std::string value = trimDxfToken(lines[i + 1]);
+        if (code == "0") {
+            inHatch = upperDxfToken(value) == "HATCH";
+            inSplineEdge = false;
+            knotsExpected = -1;
+            knotsSeen = 0;
+        } else if (inHatch && code == "72") {
+            inSplineEdge = value == "4";
+            knotsExpected = -1;
+            knotsSeen = 0;
+        } else if (inSplineEdge && code == "95") {
+            knotsExpected = std::stoi(value);
+            knotsSeen = 0;
+        } else if (inSplineEdge && code == "40") {
+            ++knotsSeen;
+        }
+
+        if (inSplineEdge && knotsExpected >= 0 && knotsSeen >= knotsExpected
+            && code == "42") {
+            out << "40\n" << lines[i + 1] << '\n';
+            ++rewritten;
+        } else {
+            out << lines[i] << '\n' << lines[i + 1] << '\n';
+        }
+    }
+    if (lines.size() % 2 == 1)
+        out << lines.back() << '\n';
+    REQUIRE(rewritten >= 3);
+    return out.str();
+}
+
+void checkSplineLineHatch(RS_Hatch& hatch, const std::vector<double>& knots,
+                          const std::vector<double>& weights,
+                          const RS_Vector& locus, double area) {
+    CHECK(hatch.getUpdateError() == RS_Hatch::HATCH_OK);
+    CHECK(countHatchEdges(hatch, RS2::EntityLine) == 1);
+    CHECK(countHatchEdges(hatch, RS2::EntitySpline) == 1);
+    CHECK(countHatchEdges(hatch, RS2::EntitySplinePoints) == 0);
+    RS_Spline* restored = firstSpline(hatch);
+    REQUIRE(restored);
+    CHECK(restored->getDegree() == 2);
+    CHECK_FALSE(restored->isClosed());
+    REQUIRE(restored->getData().knotslist.size() == knots.size());
+    for (std::size_t i = 0; i < knots.size(); ++i)
+        CHECK(restored->getData().knotslist[i] == Catch::Approx(knots[i]).margin(1e-9));
+    REQUIRE(restored->getData().weights.size() == weights.size());
+    for (std::size_t i = 0; i < weights.size(); ++i)
+        CHECK(restored->getData().weights[i] == Catch::Approx(weights[i]).margin(1e-9));
+    CHECK(nearestStrokeDistance(*restored, locus) <= 1e-3);
+    CHECK(hatch.getTotalArea() == Catch::Approx(area).margin(1e-6));
+}
+
 std::unique_ptr<RS_Graphic> splineLineGraphic() {
     auto graphic = std::make_unique<RS_Graphic>();
     graphic->initForNewDocument();
@@ -133,22 +273,65 @@ TEST_CASE("A mixed spline and line hatch reopens from DXF",
     REQUIRE(lc::test::importDrawing(reopened, file, RS2::FormatDXFRW));
     RS_Hatch* read = firstHatch(reopened);
     REQUIRE(read);
-    CHECK(read->getUpdateError() == RS_Hatch::HATCH_OK);
-    CHECK(countHatchEdges(*read, RS2::EntityLine) == 1);
-    CHECK(countHatchEdges(*read, RS2::EntitySpline) == 1);
-    CHECK(countHatchEdges(*read, RS2::EntitySplinePoints) == 0);
-    RS_Spline* restored = firstSpline(*read);
-    REQUIRE(restored);
-    CHECK(restored->getDegree() == 2);
-    CHECK_FALSE(restored->isClosed());
-    REQUIRE(restored->getData().knotslist.size() == knots.size());
-    for (std::size_t i = 0; i < knots.size(); ++i)
-        CHECK(restored->getData().knotslist[i] == Catch::Approx(knots[i]).margin(1e-9));
-    REQUIRE(restored->getData().weights.size() == weights.size());
-    for (std::size_t i = 0; i < weights.size(); ++i)
-        CHECK(restored->getData().weights[i] == Catch::Approx(weights[i]).margin(1e-9));
-    CHECK(nearestStrokeDistance(*restored, locus) <= 1e-3);
-    CHECK(read->getTotalArea() == Catch::Approx(area).margin(1e-6));
+    checkSplineLineHatch(*read, knots, weights, locus, area);
+}
+
+TEST_CASE("A mixed spline hatch reopens after repeated standard LTYPE records",
+          "[hatch][h5][dxf][spline][ltype]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    auto graphic = splineLineGraphic();
+    RS_Hatch* hatch = firstHatch(*graphic);
+    REQUIRE(hatch);
+    RS_Spline* source = firstSpline(*hatch);
+    REQUIRE(source);
+    const auto knots = source->getData().knotslist;
+    const auto weights = source->getData().weights;
+    const auto stroke = splineStroke(*source);
+    const RS_Vector locus = stroke[stroke.size() / 2];
+    const double area = hatch->getTotalArea();
+
+    lc::test::OutputDirectory out("h5_repeated_ltype_dxf");
+    const auto sourceFile = out.file("spline_line.dxf");
+    REQUIRE(lc::test::exportDrawing(*graphic, sourceFile, RS2::FormatDXFRW2013));
+    const auto repeatedFile = out.file("spline_line_repeated_ltype.dxf");
+    writeText(repeatedFile, repeatStandardLineTypes(readText(sourceFile)));
+
+    RS_Graphic reopened;
+    reopened.initForNewDocument();
+    REQUIRE(lc::test::importDrawing(reopened, repeatedFile, RS2::FormatDXFRW));
+    RS_Hatch* read = firstHatch(reopened);
+    REQUIRE(read);
+    checkSplineLineHatch(*read, knots, weights, locus, area);
+}
+
+TEST_CASE("A mixed spline hatch reopens when weights use LibreDWG group 40",
+          "[hatch][h5][dxf][spline][weight]") {
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    auto graphic = splineLineGraphic();
+    RS_Hatch* hatch = firstHatch(*graphic);
+    REQUIRE(hatch);
+    RS_Spline* source = firstSpline(*hatch);
+    REQUIRE(source);
+    const auto knots = source->getData().knotslist;
+    const auto weights = source->getData().weights;
+    const auto stroke = splineStroke(*source);
+    const RS_Vector locus = stroke[stroke.size() / 2];
+    const double area = hatch->getTotalArea();
+
+    lc::test::OutputDirectory out("h5_libredwg_weight_dxf");
+    const auto sourceFile = out.file("spline_line.dxf");
+    REQUIRE(lc::test::exportDrawing(*graphic, sourceFile, RS2::FormatDXFRW2013));
+    const auto rewrittenFile = out.file("spline_line_group40_weights.dxf");
+    writeText(rewrittenFile, writeHatchSplineWeightsAsGroup40(readText(sourceFile)));
+
+    RS_Graphic reopened;
+    reopened.initForNewDocument();
+    REQUIRE(lc::test::importDrawing(reopened, rewrittenFile, RS2::FormatDXFRW));
+    RS_Hatch* read = firstHatch(reopened);
+    REQUIRE(read);
+    checkSplineLineHatch(*read, knots, weights, locus, area);
 }
 
 #ifdef DWGSUPPORT
@@ -258,6 +441,48 @@ TEST_CASE("A 5e-11 hatch gap still fails DXF file status on the H5 candidate",
     CHECK(filter.lastError().contains(QStringLiteral("hatch")));
     CHECK(countType(graphic, RS2::EntityHatch) == 0);
     CHECK(countType(graphic, RS2::EntityLine) == 2);
+}
+
+TEST_CASE("LibreDWG hatch DXF conversions recover the spline boundary",
+          "[hatch][h5][libredwg][dxf][spline]") {
+    const char* directory = std::getenv("LC_H5_LIBREDWG_DIR");
+    if (directory == nullptr || *directory == '\0')
+        SKIP("LC_H5_LIBREDWG_DIR unset");
+    REQUIRE(lc::test::ensureSettings());
+    lc::test::QuietLog quiet;
+    auto graphic = splineLineGraphic();
+    RS_Hatch* hatch = firstHatch(*graphic);
+    REQUIRE(hatch);
+    RS_Spline* source = firstSpline(*hatch);
+    REQUIRE(source);
+    const auto knots = source->getData().knotslist;
+    const auto weights = source->getData().weights;
+    const auto stroke = splineStroke(*source);
+    const RS_Vector locus = stroke[stroke.size() / 2];
+    const double area = hatch->getTotalArea();
+
+    int files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+        if (!entry.is_regular_file())
+            continue;
+        const auto path = entry.path();
+        const auto ext = path.extension().string();
+        if (ext != ".dxf" && ext != ".DXF")
+            continue;
+        CAPTURE(path.string());
+        RS_Graphic reopened;
+        reopened.initForNewDocument();
+        RS_FilterDXFRW filter;
+        const bool imported = filter.fileImport(
+            reopened, lc::test::toQString(path), RS2::FormatDXFRW);
+        CAPTURE(filter.lastError().toStdString());
+        REQUIRE(imported);
+        RS_Hatch* read = firstHatch(reopened);
+        REQUIRE(read);
+        checkSplineLineHatch(*read, knots, weights, locus, area);
+        ++files;
+    }
+    REQUIRE(files > 0);
 }
 
 TEST_CASE("Independent-reader hatch files reopen with a hatch",
