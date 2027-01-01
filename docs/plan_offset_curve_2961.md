@@ -481,10 +481,12 @@ verification is required before any close-knot credit.
 
 Tiny closed-polyline receipt on `cursor/offset-tiny-closed-polyline-4f9f`,
 from verified close-knot head `9086457a2d70a770237ce75f52095c952dfbefba`.
-Implementation and tests are
-`7d3fd722f39e81c58874e88d1a83f29109d9b68d`. This receipt does not
-credit close-knot, H, H5, or any earlier branch. Plan totals stay
-H 0/5, D 0/8, 26/63 milestones and 7/21 gates.
+The first implementation is
+`7d3fd722f39e81c58874e88d1a83f29109d9b68d`. The current implementation
+and tests are `cd79420f4a3e70ac76d84493b6574844a8c59186`. This receipt
+does not credit tiny closed-polyline, close-knot, H, H5, or any
+earlier branch. Plan totals stay H 0/5, D 0/8, 26/63 milestones and
+7/21 gates.
 
 On the parent head, `[tiny-closed]` failed before any production
 change. `RS_Polyline::endPolyline` added the closing entity only when
@@ -506,28 +508,34 @@ source goes back through the LWPOLYLINE importer.
 
 A zero-only test (`length > 0`) or raw endpoint inequality would keep
 a one-ULP gap as a leftover closing edge. The old `1e-4` cutoff
-dropped both that gap and an authored `5e-5` edge. The current head
-omits the closing edge only when its length is at most
-`max(RS_TOLERANCE, 64 * epsilon * coordinate scale)`. At the roundoff
-fixture near `(1, 2)`, a one-ULP gap is about `2e-16` and stays below
-`RS_TOLERANCE` (`1e-10`). The authored `5e-5` edge stays above that
-bound. An exact repeated start still has length 0, adds no edge, and
-does not leak.
+dropped both that gap and an authored `5e-5` edge. The first
+implementation kept `5e-5`, but it still omitted a closing edge when
+length was at most `max(RS_TOLERANCE, 64 * epsilon * coordinate
+scale)`. `RS_TOLERANCE` is `1e-10`. On that head, the same closed
+construction with last-vertex gaps `1e-11`, `5e-11` and `1e-10`
+produced `count == 3`. Those gaps are authored representable edges.
+A one-ULP gap at unit scale is about `2e-16`.
 
-The same authored edge survives clone, a far-vertex edit, a move of
-the tiny last vertex, nonuniform scale `(2, 0.5)`, LWPOLYLINE import,
-legacy POLYLINE import, and DXF export/reopen. Moving that tiny last
-vertex also required `RS_Line::moveRef` and `RS_Polyline::moveRef` to
-stop treating the other end, `5e-5` away, as the same grip. The
-explode case "Closed spline points explode preserves its closing
-edge" now reopens the `1e-5` closed polyline with the same segment
-count and closed flag.
+The current head omits the closing edge only when its length is at
+most `64 * epsilon * coordinate scale`. At unit scale that bound is
+about `1.4e-14`. A one-ULP gap stays below it. Authored edges of
+`1e-11`, `5e-11`, `1e-10` and `5e-5` stay above it. An exact repeated
+start still has length 0, adds no edge, and does not leak.
+
+The `5e-5` edge survives clone, a far-vertex edit, a move of the tiny
+last vertex, nonuniform scale `(2, 0.5)`, LWPOLYLINE import, legacy
+POLYLINE import, and DXF export/reopen. Moving that tiny last vertex
+also required `RS_Line::moveRef` and `RS_Polyline::moveRef` to stop
+treating the other end, `5e-5` away, as the same grip. The explode
+case "Closed spline points explode preserves its closing edge"
+reopens the `1e-5` closed polyline with the same segment count and
+closed flag.
 
 | Command | Cases | Result | Assertions |
 | --- | --- | --- | --- |
-| `./build/librecad_tests "[tiny-closed]"` | 4 | 4 passed | 55 |
-| `./build/librecad_tests "[polyline][closing]"` | 7 | 7 passed | 69 |
-| `./build/librecad_tests "[polyline]"` | 149 | 148 passed, 1 skipped | 1195028 |
+| `./build/librecad_tests "[tiny-closed]"` | 5 | 5 passed | 70 |
+| `./build/librecad_tests "[polyline][closing]"` | 8 | 8 passed | 84 |
+| `./build/librecad_tests "[polyline]"` | 150 | 149 passed, 1 skipped | 1169032 |
 | explode closing edge, tests and creation-action | 1 / 1 | passed | 533 / 533 |
 | `./build/librecad_tests "[close-knot]"` | 5 | 5 passed | 284 |
 | `./build/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
@@ -537,18 +545,20 @@ count and closed flag.
 | `./build/librecad_hatch_tests "[h3]"` | 15 | 15 passed | 826 |
 | `./build/librecad_hatch_tests "[h5]"` | 7 | 6 passed, 1 skipped | 255 |
 | `./build/librecad_dxf_fast_tests` | 954 | 948 passed, 6 skipped | 109245 |
-| ASan `[tiny-closed]`, closing, explode tests and creation-action, close-knot | 4 / 7 / 1 / 1 / 5 / 3 / 1 | passed | 55 / 69 / 533 / 533 / 284 / 71 / 106 |
+| ASan `[tiny-closed]`, closing, explode tests and creation-action, close-knot | 5 / 8 / 1 / 1 / 5 / 3 / 1 | passed | 70 / 84 / 533 / 533 / 284 / 71 / 106 |
 | `./build-nodwg/librecad_hatch_tests` | 332 | 330 passed, 2 skipped | 154098 |
 | `./build-nodwg/librecad_hatch_tests "[h3]"` | 10 | 10 passed | 534 |
 | `./build-nodwg/librecad_hatch_tests "[h5]"` | 6 | 5 passed, 1 skipped | 105 |
 | `./build-nodwg/librecad_dxf_fast_tests` | 896 | 893 passed, 3 skipped | 57079 |
 | `./build-nodwg/librecad_spline_mirror_tests "[close-knot]"` | 3 | 3 passed | 71 |
 
-ASan runs used `ASAN_OPTIONS=detect_container_overflow=0`. Hatch
-`[h3]` and `[h5]` counts match the verified close-knot head.
-Close-knot stays recorded and uncredited. AutoCAD, U3 and F2/F3
-remain open. Coordinator verification is required before any tiny
-closed-polyline credit.
+The `[polyline]` assertion total is from this run. That total is not
+stable across runs; a changed assertion total alone is not a failure.
+The added case raises the case count from 149 to 150. ASan runs used
+`ASAN_OPTIONS=detect_container_overflow=0`. Hatch `[h3]` and `[h5]`
+counts match the verified close-knot head. Close-knot stays recorded
+and uncredited. AutoCAD, U3 and F2/F3 remain open. Coordinator
+verification is required before any tiny closed-polyline credit.
 
 ### Integration checks
 
