@@ -712,31 +712,32 @@ RS_VectorSolutions LC_SplinePoints::getLineIntersect(const RS_Vector& x1, const 
     return ret;
 }
 
+bool quadraticHullsOverlap(const RS_Vector& a0, const RS_Vector& a1, const RS_Vector& a2,
+                           const RS_Vector& b0, const RS_Vector& b1, const RS_Vector& b2) {
+    // A quadratic stays inside the box of its three control points. Control-edge
+    // crossings are not required: a chord can cross the curve while missing both
+    // control edges. Separated boxes are a conservative reject.
+    if (!finiteIntersectionPoint(a0) || !finiteIntersectionPoint(a1) || !finiteIntersectionPoint(a2)
+        || !finiteIntersectionPoint(b0) || !finiteIntersectionPoint(b1) || !finiteIntersectionPoint(b2)) {
+        return false;
+    }
+    const auto lo = [](double x, double y, double z) { return std::min(x, std::min(y, z)); };
+    const auto hi = [](double x, double y, double z) { return std::max(x, std::max(y, z)); };
+    const double aMinX = lo(a0.x, a1.x, a2.x);
+    const double aMaxX = hi(a0.x, a1.x, a2.x);
+    const double aMinY = lo(a0.y, a1.y, a2.y);
+    const double aMaxY = hi(a0.y, a1.y, a2.y);
+    const double bMinX = lo(b0.x, b1.x, b2.x);
+    const double bMaxX = hi(b0.x, b1.x, b2.x);
+    const double bMinY = lo(b0.y, b1.y, b2.y);
+    const double bMaxY = hi(b0.y, b1.y, b2.y);
+    return aMinX <= bMaxX + RS_TOLERANCE && bMinX <= aMaxX + RS_TOLERANCE
+        && aMinY <= bMaxY + RS_TOLERANCE && bMinY <= aMaxY + RS_TOLERANCE;
+}
+
 void addQuadQuadIntersect(RS_VectorSolutions* pVS, const RS_Vector& vStart, const RS_Vector& vControl, const RS_Vector& vEnd,
                           const RS_Vector& vx1, const RS_Vector& vc1, const RS_Vector& vx2) {
-    //avoid intersection if there's no intersection between lines
-    //TODO, avoid O(N^2) complexity
-    //tangential direction along (start, control, end)
-    const std::array<RS_Line, 2> lines0{{{vStart, vControl}, {vEnd, vControl}}};
-
-    //tangential direction along (start, control, end)
-    const std::array<RS_Line, 2> lines1{{{vx1, vc1}, {vx2, vc1}}};
-
-    //if lines0, lines1 do not overlap, there's no intersection
-    bool overlap = false;
-    for (const auto& l0 : lines0) {
-        for (const auto& l1 : lines1) {
-            if (RS_Information::getIntersection(&l0, &l1, true).size()) {
-                overlap = true;
-                break;
-            }
-        }
-        if (overlap) {
-            break;
-        }
-    }
-    if (!overlap) {
-        //if there's no overlap, return now
+    if (!quadraticHullsOverlap(vStart, vControl, vEnd, vx1, vc1, vx2)) {
         return;
     }
 

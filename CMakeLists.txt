@@ -2877,6 +2877,7 @@ if (BUILD_TESTS)
         librecad/src/lib/engine/document/entities/tests/lc_spline_fitpoints_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_spline_move_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_splinepoints_tests.cpp
+        librecad/src/lib/engine/document/entities/tests/lc_splinepoints_intersection_pair_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_splinepoints_fit_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_spline_d0_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_curveoffset_materialized_tests.cpp
@@ -4187,6 +4188,7 @@ if (BUILD_TESTS)
         librecad/src/lib/engine/document/entities/tests/lc_hyperbola_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_secondmoment_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_splinepoints_tests.cpp
+        librecad/src/lib/engine/document/entities/tests/lc_splinepoints_intersection_pair_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_splinepoints_fit_tests.cpp
         librecad/src/lib/engine/document/entities/tests/lc_dimarrowtests.cpp
         librecad/src/lib/information/tests/lc_insidecontour_tests.cpp)

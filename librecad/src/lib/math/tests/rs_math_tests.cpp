@@ -242,6 +242,25 @@ TEST_CASE("RS_Math solvers reject non-finite coefficients (#2722)",
         CHECK(sorted[1] == Approx(2.0).margin(1e-9));
         CHECK(sorted[2] == Approx(3.0).margin(1e-9));
     }
+    SECTION("depressed cubic with a vanishing linear term keeps the real root") {
+        // x^3 - 8 = 0. The linear term of the depressed form is zero, and the
+        // real root is +2, not the opposite cube root.
+        const std::vector<double> positive = RS_Math::cubicSolver({0.0, 0.0, -8.0});
+        REQUIRE(positive.size() == 1);
+        CHECK(positive.front() == Approx(2.0).margin(1e-12));
+        const std::vector<double> negative = RS_Math::cubicSolver({0.0, 0.0, 8.0});
+        REQUIRE(negative.size() == 1);
+        CHECK(negative.front() == Approx(-2.0).margin(1e-12));
+        const double root = (2.0 - std::sqrt(2.0)) / 4.0;
+        const double constant = -(root * root * root - 1.5 * root * root + 0.75 * root);
+        const std::vector<double> shifted = RS_Math::cubicSolver({-1.5, 0.75, constant});
+        REQUIRE_FALSE(shifted.empty());
+        bool found = false;
+        for (const double value : shifted) {
+            found = found || std::abs(value - root) <= 1e-12;
+        }
+        CHECK(found);
+    }
     SECTION("finite quadratic still solves") {
         // (x-2)(x-3) = x^2 - 5x + 6
         const std::vector<double> roots = RS_Math::quadraticSolver({-5.0, 6.0});
