@@ -248,6 +248,14 @@ public:
     //void trimEndpoint(const RS_Vector& pos) override;
 
     LC_SplinePoints* cut(const RS_Vector& pos);
+    /**
+     * Split this spline at @p pos without changing the receiver.
+     * An open curve yields two fragments. A closed curve yields one opened
+     * fragment in @p first and leaves @p second null. Each fragment stays on
+     * the source locus. On failure both outputs are null.
+     * @return false if the point cannot be split or a fragment cannot be built.
+     */
+    bool splitAt(const RS_Vector& pos, RS_Entity*& first, RS_Entity*& second) const;
     //! \{ getBoundingRect find bounding rectangle for the bezier segment
     //! \param x1,c1,x2 first/center/last control points
     //! \return rectangle as a polygon

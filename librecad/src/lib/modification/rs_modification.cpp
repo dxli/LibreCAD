@@ -1527,8 +1527,8 @@ bool RS_Modification::cut(const RS_Vector& cutCoord, RS_AtomicEntity* cutEntity,
         return false;
     }
 
-    RS_AtomicEntity* cut1 = nullptr;
-    RS_AtomicEntity* cut2 = nullptr;
+    RS_Entity* cut1 = nullptr;
+    RS_Entity* cut2 = nullptr;
     double a = NAN;
 
     switch (cutEntity->rtti()) {
@@ -1542,14 +1542,12 @@ bool RS_Modification::cut(const RS_Vector& cutCoord, RS_AtomicEntity* cutEntity,
             break;
         }
         case RS2::EntitySplinePoints: {
-            // interpolation spline can be closed
-            // so we cannot use the default implementation
-            // fixme - review cutting for spline points!!!!
-            // cut() returns a freshly allocated spline, never the receiver,
-            // so the clone it is called on has to be owned here.
-            const std::unique_ptr<RS_Entity> spline{cutEntity->clone()};
-            cut2 = static_cast<LC_SplinePoints*>(spline.get())->cut(cutCoord);
-            cut1 = static_cast<RS_AtomicEntity*>(cutEntity->clone());
+            // LC_SplinePoints::cut rewrites the control net with midpoint joins,
+            // which moves a multi-span or closed locus. Publish fragments that
+            // keep the source segments, including an opened closed curve.
+            if (!static_cast<LC_SplinePoints*>(cutEntity)->splitAt(cutCoord, cut1, cut2)) {
+                return false;
+            }
             break;
         }
         case RS2::EntityEllipse: {
@@ -1573,11 +1571,26 @@ bool RS_Modification::cut(const RS_Vector& cutCoord, RS_AtomicEntity* cutEntity,
         }
         // fall-through
         default:
-            cut1 = static_cast<RS_AtomicEntity*>(cutEntity->clone());
-            cut2 = static_cast<RS_AtomicEntity*>(cutEntity->clone());
+            auto* firstClone = static_cast<RS_AtomicEntity*>(cutEntity->clone());
+            auto* secondClone = static_cast<RS_AtomicEntity*>(cutEntity->clone());
+            firstClone->trimEndpoint(cutCoord);
+            secondClone->trimStartpoint(cutCoord);
+            cut1 = firstClone;
+            cut2 = secondClone;
+    }
 
-            cut1->trimEndpoint(cutCoord);
-            cut2->trimStartpoint(cutCoord);
+    if (cut1 == nullptr) {
+        delete cut2;
+        return false;
+    }
+
+    const auto keepAppearance = [cutEntity](RS_Entity* fragment) {
+        fragment->setLayer(cutEntity->getLayer(false));
+        fragment->setPen(cutEntity->getPen(false));
+    };
+    keepAppearance(cut1);
+    if (cut2 != nullptr) {
+        keepAppearance(cut2);
     }
 
     // add new cut entity:

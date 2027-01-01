@@ -3005,6 +3005,7 @@ if (BUILD_TESTS)
         librecad/src/lib/modification/tests/lc_offsetcachetrim_tests.cpp
         librecad/src/lib/modification/tests/lc_offsetcachetrim_component_tests.cpp
         librecad/src/lib/modification/tests/rs_modification_trim_tests.cpp
+        librecad/src/lib/modification/tests/rs_modification_splinepoints_cut_tests.cpp
         librecad/src/lib/modification/tests/rs_modification_offset_tests.cpp
         librecad/src/lib/modification/tests/rs_modification_offsetcurve_tests.cpp
         librecad/src/lib/modification/tests/rs_modification_offsetcurveagain_tests.cpp

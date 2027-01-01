@@ -52,6 +52,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "rs_line.h"
 #include "rs_math.h"
 #include "rs_painter.h"
+#include "rs_spline.h"
 #include "lc_splinemidpoint.h"
 
 using namespace LC_SplinePointsDetail;
@@ -2702,6 +2703,195 @@ LC_SplinePoints* LC_SplinePoints::cut(const RS_Vector& pos) {
     }
 
     return ret;
+}
+
+namespace {
+
+RS_Vector lerpPoint(const RS_Vector& a, const RS_Vector& b, const double t) {
+    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+}
+
+bool finitePiecePoint(const RS_Vector& point) {
+    return point.valid && std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+}
+
+bool splitQuadratic(const LC_SplinePointsSegment& segment, const double t,
+                    LC_SplinePointsSegment& left, LC_SplinePointsSegment& right) {
+    if (segment.kind == LC_SplinePointsSegment::Kind::Line) {
+        const RS_Vector point = lerpPoint(segment.start, segment.end, t);
+        if (!finitePiecePoint(point)) {
+            return false;
+        }
+        left = segment;
+        left.end = point;
+        right = segment;
+        right.start = point;
+        return true;
+    }
+    if (segment.kind != LC_SplinePointsSegment::Kind::Quadratic) {
+        return false;
+    }
+    const RS_Vector startControl = lerpPoint(segment.start, segment.control, t);
+    const RS_Vector controlEnd = lerpPoint(segment.control, segment.end, t);
+    const RS_Vector point = lerpPoint(startControl, controlEnd, t);
+    if (!finitePiecePoint(startControl) || !finitePiecePoint(controlEnd) || !finitePiecePoint(point)) {
+        return false;
+    }
+    left.kind = LC_SplinePointsSegment::Kind::Quadratic;
+    left.start = segment.start;
+    left.control = startControl;
+    left.end = point;
+    right.kind = LC_SplinePointsSegment::Kind::Quadratic;
+    right.start = point;
+    right.control = controlEnd;
+    right.end = segment.end;
+    return true;
+}
+
+RS_Entity* fragmentFromPieces(RS_EntityContainer* parent, const std::vector<LC_SplinePointsSegment>& pieces) {
+    if (pieces.empty()) {
+        return nullptr;
+    }
+    if (pieces.size() == 1 && pieces.front().kind == LC_SplinePointsSegment::Kind::Line) {
+        if (!finitePiecePoint(pieces.front().start) || !finitePiecePoint(pieces.front().end)) {
+            return nullptr;
+        }
+        return new RS_Line(parent, RS_LineData(pieces.front().start, pieces.front().end));
+    }
+
+    RS_SplineData data(2, false);
+    const auto appendControl = [&](const RS_Vector& point) {
+        if (!finitePiecePoint(point)) {
+            return false;
+        }
+        data.controlPoints.push_back(point);
+        data.weights.push_back(1.0);
+        return true;
+    };
+    if (!appendControl(pieces.front().start)) {
+        return nullptr;
+    }
+    for (const LC_SplinePointsSegment& piece : pieces) {
+        if (piece.kind != LC_SplinePointsSegment::Kind::Quadratic
+            || !appendControl(piece.control) || !appendControl(piece.end)) {
+            return nullptr;
+        }
+    }
+
+    const double last = static_cast<double>(pieces.size());
+    data.knotslist = {0.0, 0.0, 0.0};
+    for (size_t i = 1; i < pieces.size(); ++i) {
+        const double knot = static_cast<double>(i);
+        data.knotslist.push_back(knot);
+        data.knotslist.push_back(knot);
+    }
+    data.knotslist.push_back(last);
+    data.knotslist.push_back(last);
+    data.knotslist.push_back(last);
+
+    auto* spline = new RS_Spline(parent, data);
+    if (!spline->validate()) {
+        delete spline;
+        return nullptr;
+    }
+    return spline;
+}
+
+} // namespace
+
+bool LC_SplinePoints::splitAt(const RS_Vector& pos, RS_Entity*& first, RS_Entity*& second) const {
+    first = nullptr;
+    second = nullptr;
+    if (!pos.valid || !std::isfinite(pos.x) || !std::isfinite(pos.y)) {
+        return false;
+    }
+
+    double dt = 0.0;
+    const int nearest = getNearestQuad(pos, nullptr, &dt);
+    if (nearest < 1 || !std::isfinite(dt)) {
+        return false;
+    }
+    dt = std::clamp(dt, 0.0, 1.0);
+
+    const size_t segmentCount = getSegmentCount();
+    const size_t index = static_cast<size_t>(nearest - 1);
+    if (segmentCount == 0 || index >= segmentCount) {
+        return false;
+    }
+
+    std::vector<LC_SplinePointsSegment> segments(segmentCount);
+    for (size_t i = 0; i < segmentCount; ++i) {
+        if (!tryGetSegment(i, segments[i])) {
+            return false;
+        }
+    }
+
+    std::vector<LC_SplinePointsSegment> left;
+    std::vector<LC_SplinePointsSegment> right;
+    LC_SplinePointsSegment leftHalf;
+    LC_SplinePointsSegment rightHalf;
+    const bool atStart = dt <= 0.0;
+    const bool atEnd = dt >= 1.0;
+    if (!atStart && !atEnd && !splitQuadratic(segments[index], dt, leftHalf, rightHalf)) {
+        return false;
+    }
+
+    if (m_data.closed) {
+        if (atStart) {
+            for (size_t step = 0; step < segmentCount; ++step) {
+                right.push_back(segments[(index + step) % segmentCount]);
+            }
+        }
+        else if (atEnd) {
+            for (size_t step = 1; step <= segmentCount; ++step) {
+                right.push_back(segments[(index + step) % segmentCount]);
+            }
+        }
+        else {
+            right.push_back(rightHalf);
+            for (size_t i = index + 1; i < segmentCount; ++i) {
+                right.push_back(segments[i]);
+            }
+            for (size_t i = 0; i < index; ++i) {
+                right.push_back(segments[i]);
+            }
+            right.push_back(leftHalf);
+        }
+        first = fragmentFromPieces(m_parent, right);
+        return first != nullptr;
+    }
+
+    if (atStart) {
+        if (index == 0) {
+            return false;
+        }
+        left.insert(left.end(), segments.begin(), segments.begin() + static_cast<std::ptrdiff_t>(index));
+        right.insert(right.end(), segments.begin() + static_cast<std::ptrdiff_t>(index), segments.end());
+    }
+    else if (atEnd) {
+        if (index + 1 >= segmentCount) {
+            return false;
+        }
+        left.insert(left.end(), segments.begin(), segments.begin() + static_cast<std::ptrdiff_t>(index + 1));
+        right.insert(right.end(), segments.begin() + static_cast<std::ptrdiff_t>(index + 1), segments.end());
+    }
+    else {
+        left.insert(left.end(), segments.begin(), segments.begin() + static_cast<std::ptrdiff_t>(index));
+        left.push_back(leftHalf);
+        right.push_back(rightHalf);
+        right.insert(right.end(), segments.begin() + static_cast<std::ptrdiff_t>(index + 1), segments.end());
+    }
+
+    first = fragmentFromPieces(m_parent, left);
+    second = fragmentFromPieces(m_parent, right);
+    if (first == nullptr || second == nullptr) {
+        delete first;
+        delete second;
+        first = nullptr;
+        second = nullptr;
+        return false;
+    }
+    return true;
 }
 
 QPolygonF LC_SplinePoints::getBoundingRect(const RS_Vector& x1, const RS_Vector& c1, const RS_Vector& x2) {
