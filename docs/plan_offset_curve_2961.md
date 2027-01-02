@@ -418,12 +418,13 @@ LibreCAD/LibreCAD. GitHub reports head
 `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` passed
 `VerifyDwgDxfFast` and `BuildMacOS`. The two
 `VerifyDwgDxfWindows` jobs on that head were cancelled after the
-new push. Rechecked at 11:12 AM ET, `Headless (ON)`,
-`Headless (OFF)`, `Check the workflows` and `DetectMsixChanges`
-had succeeded on the new head. `VerifyDwgDxfFast`, both
-`VerifyDwgDxfWindows` jobs, `BuildMacOS`, the pixi builds and
-`Analyze` were still running. None had failed. The title and body
-could not be updated because
+new push. Rechecked at 11:27 AM ET, `Headless (ON)`,
+`Headless (OFF)`, `Check the workflows`, `DetectMsixChanges`,
+`build_with_pixi (ubuntu-latest)` and
+`build_with_pixi (ubuntu-24.04-arm)` had succeeded on the new head.
+`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs, `BuildMacOS`,
+the remaining pixi builds and `Analyze` were still running. None
+had failed. The title and body could not be updated because
 `ManagePullRequest` refused the github.com URL and access was not
 granted. That path was not retried. Remaining implementation stays
 uncredited. Local `offset` is not pushed.
