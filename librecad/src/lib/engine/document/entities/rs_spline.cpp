@@ -1011,6 +1011,15 @@ RS_Vector RS_Spline::getMiddlePoint() const {
   return getPointAt(parameterAtLength(*this, table, table.length.back() * 0.5));
 }
 
+double RS_Spline::getLength() const {
+  // The display chords are shorter than the curve. Report the analytic arc length.
+  const ArcLengthTable &table = arcLengthTable();
+  if (table.t.size() < 2 || !std::isfinite(table.length.back()) || table.length.back() < 0.0) {
+    return RS_EntityContainer::getLength();
+  }
+  return table.length.back();
+}
+
 RS_Vector RS_Spline::doGetNearestMiddle(const RS_Vector &coord, double *dist, const int middlePoints) const {
   if (dist != nullptr) {
     *dist = RS_MAXDOUBLE;

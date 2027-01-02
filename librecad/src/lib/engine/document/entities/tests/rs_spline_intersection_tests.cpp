@@ -714,3 +714,39 @@ TEST_CASE("A spline middle point stays on the curve",
     CHECK(offset->isPointOnEntity(offsetMiddle, 1e-4));
     CHECK(offset->getDistanceToPoint(offsetMiddle) <= 1e-4);
 }
+
+TEST_CASE("A spline length follows the curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    double chordLength = 0.0;
+    for (const RS_Entity* child : cubic) {
+        REQUIRE(child != nullptr);
+        chordLength += child->getLength();
+    }
+    double sampleLength = 0.0;
+    RS_Vector previous = cubic.getPointAt(0.0);
+    for (int i = 1; i <= 20000; ++i) {
+        const RS_Vector point = cubic.getPointAt(double(i) / 20000.0);
+        sampleLength += previous.distanceTo(point);
+        previous = point;
+    }
+    const double length = cubic.getLength();
+    CHECK(chordLength == Approx(3.99847).margin(1e-5));
+    CHECK(length > chordLength + 1e-4);
+    CHECK(length == Approx(sampleLength).margin(1e-4));
+
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_Graphic drawing;
+    drawing.initForNewDocument();
+    drawing.addEntity(cubic.clone());
+    CHECK(drawing.getLength() == Approx(length).margin(1e-9));
+
+    RS_Spline cache(nullptr, cubic.getData());
+    cache.update();
+    const auto captured = LC_OffsetSourceGeometry::capture(cubic);
+    REQUIRE(captured.has_value());
+    const auto offset = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(offset);
+    CHECK(offset->getLength() == Approx(length).margin(1e-9));
+}

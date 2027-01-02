@@ -252,6 +252,8 @@ public:
   RS_Vector getEndpoint() const override;
   /** Arc-length midpoint of the curve. Invalid when the curve cannot be evaluated. */
   RS_Vector getMiddlePoint() const override;
+  /** Arc length of the curve. The display chords are shorter than the curve. */
+  double getLength() const override;
 
 
 
