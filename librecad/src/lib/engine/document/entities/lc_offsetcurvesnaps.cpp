@@ -43,8 +43,22 @@ void LC_OffsetCurve::moveRef(const RS_Vector &ref, const RS_Vector &offset) {
     // A current ellipse or generalized definition stays on the offset entity.
     // Editing a displayed control point would drop that definition and leave
     // a later transform to publish an ordinary spline.
-    if (hasEditableDefinition() || hasGeneralizedSourceDefinition()) return;
+    if (!acceptsControlNetEdit()) return;
     RS_Spline::moveRef(ref, offset);
+}
+
+bool LC_OffsetCurve::acceptsControlNetEdit() const {
+    return !(hasEditableDefinition() || hasGeneralizedSourceDefinition());
+}
+
+void LC_OffsetCurve::stretch(const RS_Vector& firstCorner, const RS_Vector& secondCorner, const RS_Vector& offset) {
+    if (!acceptsControlNetEdit()) {
+        if (getMin().isInWindow(firstCorner, secondCorner) && getMax().isInWindow(firstCorner, secondCorner)) {
+            move(offset);
+        }
+        return;
+    }
+    RS_Spline::stretch(firstCorner, secondCorner, offset);
 }
 
 std::optional<std::size_t> LC_OffsetCurve::definitionGripIndex(const RS_Vector &ref) const {

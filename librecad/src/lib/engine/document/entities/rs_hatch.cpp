@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "lc_containertraverser.h"
+#include "lc_intersectionchildren.h"
 #include "lc_hatchdensity.h"
 #include "lc_loopclassifier.h"
 #include "lc_looputils.h"
@@ -1019,6 +1020,21 @@ double RS_Hatch::doGetDistanceToPoint(const RS_Vector& coord, RS_Entity** entity
         return 0.0;
     }
     return RS_MAXDOUBLE;
+}
+
+bool RS_Hatch::doIsPointOnEntity(const RS_Vector& coord, const double tolerance) const {
+    if (RS_Entity::doIsPointOnEntity(coord, tolerance)) {
+        return true;
+    }
+    // Fill classification misses a hatch whose boundary is still a direct
+    // child. Count the same children the intersection walk uses.
+    bool onBoundary = false;
+    lc::forEachIntersectionChild(*this, [&](const RS_Entity* child) {
+        if (!onBoundary && child->isPointOnEntity(coord, tolerance)) {
+            onBoundary = true;
+        }
+    });
+    return onBoundary;
 }
 
 void RS_Hatch::setAngle(double angle) {

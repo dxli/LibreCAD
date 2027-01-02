@@ -503,6 +503,28 @@ TEST_CASE("A current generalized offset refuses a control-point edit and keeps t
     CHECK(native->hasGeneralizedSourceDefinition());
     CHECK(native->isConsistent());
     CHECK(native->rtti() == RS2::EntityOffsetCurve);
+
+    const auto afterMirror = native->getData().controlPoints;
+    native->setControlPoint(1, native->getData().controlPoints[1] + RS_Vector{0.1, 0.05});
+    native->setWeight(1, 0.5);
+    native->stretch({100, 100}, {101, 101}, {0.25, 0});
+    native->setDegree(2);
+    native->setClosed(true);
+    native->addWrapping();
+    native->removeWrapping();
+    native->updateControlAndWeightWrapping();
+    native->updateKnotWrapping();
+    CHECK(native->hasGeneralizedSourceDefinition());
+    CHECK(native->isConsistent());
+    CHECK(native->rtti() == RS2::EntityOffsetCurve);
+    REQUIRE(native->getData().controlPoints.size() == afterMirror.size());
+    for (std::size_t i = 0; i < afterMirror.size(); ++i) {
+        CHECK(native->getData().controlPoints[i].distanceTo(afterMirror[i]) <= 1e-12);
+    }
+    native->mirror({0, 0}, {1, 0});
+    CHECK(native->hasGeneralizedSourceDefinition());
+    CHECK(native->isConsistent());
+    CHECK(native->rtti() == RS2::EntityOffsetCurve);
 }
 
 TEST_CASE("Undefined and inconsistent offset grips delegate to ordinary spline controls without restamping",

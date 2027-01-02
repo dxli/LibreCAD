@@ -4,6 +4,7 @@
 #include "rs_spline.h"
 
 #include "lc_curvejet.h"
+#include "lc_intersectionchildren.h"
 #include "lc_hyperbola.h"
 #include "lc_parabola.h"
 #include "lc_quadratic.h"
@@ -1137,27 +1138,11 @@ RS_VectorSolutions RS_Spline::getIntersection(const RS_Entity* other) const {
     case RS2::EntityContainer:
     case RS2::EntityHatch: {
         const auto* container = static_cast<const RS_EntityContainer*>(other);
-        const bool hatchBoundaryOnly = other->rtti() == RS2::EntityHatch;
-        bool hatchHasLoop = false;
-        if (hatchBoundaryOnly) {
-            for (const RS_Entity* child : *container) {
-                if (child != nullptr && child->isContainer()) {
-                    hatchHasLoop = true;
-                    break;
-                }
-            }
-        }
-        for (const RS_Entity* child : *container) {
-            if (child == nullptr) {
-                continue;
-            }
-            if (hatchBoundaryOnly && hatchHasLoop && !child->isContainer()) {
-                continue;
-            }
+        lc::forEachIntersectionChild(*container, [&](const RS_Entity* child) {
             for (const RS_Vector& hit : getIntersection(child)) {
                 publish(hits, hit);
             }
-        }
+        });
         break;
     }
     default:

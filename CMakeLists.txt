@@ -1335,6 +1335,7 @@ set (SHARED_SOURCES
      librecad/src/lib/information/rs_infoarea.h
      librecad/src/lib/information/rs_information.cpp
      librecad/src/lib/information/rs_information.h
+     librecad/src/lib/information/lc_intersectionchildren.h
      librecad/src/lib/information/rs_locale.cpp
      librecad/src/lib/information/rs_locale.h
      librecad/src/lib/math/lc_convert.cpp

@@ -1382,6 +1382,18 @@ TEST_CASE("A quadratic spline-points hit stays on the curve",
     REQUIRE(patternedHits.size() == 2);
     REQUIRE(RS_Information::getIntersection(&patterned, &peak, true).size() == 2);
     REQUIRE(LC_SplinePoints::getIntersection(&peak, &patterned).size() == 2);
+
+    RS_Hatch directHatch(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    directHatch.addEntity(new RS_Line(&directHatch, RS_Vector{-1.0, 0.5}, RS_Vector{3.0, 0.5}));
+    const auto directHatchHits = RS_Information::getIntersection(&peak, &directHatch, true);
+    REQUIRE(directHatchHits.size() == 2);
+    REQUIRE(RS_Information::getIntersection(&directHatch, &peak, true).size() == 2);
+    REQUIRE(LC_SplinePoints::getIntersection(&peak, &directHatch).size() == 2);
+    for (const RS_Vector& hit : directHatchHits) {
+        CHECK(peak.isPointOnEntity(hit, 1e-7));
+        CHECK(directHatch.isPointOnEntity(hit, 1e-7));
+        CHECK(hit.y == Approx(0.5).margin(1e-9));
+    }
 }
 
 TEST_CASE("Spline-points line nearest uses finite local XYZ geometry",

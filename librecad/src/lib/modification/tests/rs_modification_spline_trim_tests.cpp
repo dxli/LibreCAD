@@ -15,6 +15,7 @@
 #include "rs_arc.h"
 #include "rs_constructionline.h"
 #include "rs_entitycontainer.h"
+#include "rs_hatch.h"
 #include "rs_information.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
@@ -314,5 +315,21 @@ TEST_CASE("A spline meets a spline-points curve and a bounded arc on the curve",
         CHECK(container.isPointOnEntity(hit, 1e-6));
         CHECK(hit.y == Approx(1.2).margin(1e-6));
         CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
+    }
+
+    RS_Hatch directHatch(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    directHatch.addEntity(new RS_Line(&directHatch, RS_Vector{-1, 1.2}, RS_Vector{3, 1.2}));
+    CHECK(cubic.usesCurveIntersection(&directHatch));
+    const RS_VectorSolutions hatchHits = RS_Information::getIntersection(&cubic, &directHatch, true);
+    REQUIRE(hatchHits.size() == 2);
+    RS_EntityContainer hatchDrawing;
+    hatchDrawing.addEntity(cubic.clone());
+    LC_Division hatchDivision{&hatchDrawing};
+    const QVector<RS_Vector> hatchDivided = hatchDivision.collectAllIntersectionsWithEntity(&directHatch);
+    REQUIRE(hatchDivided.size() == 2);
+    for (const RS_Vector& hit : hatchDivided) {
+        CHECK(cubic.isPointOnEntity(hit, 1e-6));
+        CHECK(directHatch.isPointOnEntity(hit, 1e-6));
+        CHECK(hit.y == Approx(1.2).margin(1e-6));
     }
 }

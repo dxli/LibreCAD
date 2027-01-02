@@ -289,6 +289,7 @@ protected:
      * `entity` is set to `this` on a hit.
      */
     double doGetDistanceToPoint(const RS_Vector& coord, RS_Entity** entity, RS2::ResolveLevel level, double solidDist) const override;
+    bool doIsPointOnEntity(const RS_Vector& coord, double tolerance) const override;
 private:
     void drawPatternLines(RS_Painter* painter) const;
     void drawSolidFill(RS_Painter* painter) const;

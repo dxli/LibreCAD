@@ -119,6 +119,8 @@ public:
     RS_VectorSolutions getRefPoints() const override;
     RS_Vector getMiddlePoint() const override;
     void moveRef(const RS_Vector &ref, const RS_Vector &offset) override;
+    bool acceptsControlNetEdit() const override;
+    void stretch(const RS_Vector& firstCorner, const RS_Vector& secondCorner, const RS_Vector& offset) override;
     unsigned unknownOwnedFlags() const noexcept { return m_unknownFlags; }
     const OwnedTail &unknownOwnedTail() const noexcept { return m_unknownTail; }
     /** Target-independent storage admission, not a target-encoding guarantee.

@@ -501,16 +501,32 @@ std::vector<double> RS_Spline::getUnwrappedKnotVector() const {
 }
 
 /** Wrapping helpers */
-void RS_Spline::removeWrapping() { LC_SplineHelper::removeWrapping(m_data); }
+void RS_Spline::removeWrapping() {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
+  LC_SplineHelper::removeWrapping(m_data);
+}
 
-void RS_Spline::addWrapping() { LC_SplineHelper::addWrapping(m_data); }
+void RS_Spline::addWrapping() {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
+  LC_SplineHelper::addWrapping(m_data);
+}
 
 void RS_Spline::updateControlAndWeightWrapping() {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   LC_SplineHelper::updateControlAndWeightWrapping(m_data, isClosed(),
                                                   getUnwrappedSize());
 }
 
 void RS_Spline::updateKnotWrapping() {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   LC_SplineHelper::updateKnotWrapping(m_data, isClosed(), getUnwrappedSize());
 }
 
@@ -542,6 +558,9 @@ void RS_Spline::calculateBorders() {
 
 /** Degree */
 void RS_Spline::setDegree(const int degree) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (degree < 1 || degree > MaxSupportedDegree) {
       throw std::invalid_argument("Degree must be 1-6");
   }
@@ -588,6 +607,9 @@ bool RS_Spline::isClosed() const {
 
 /** Set closed */
 void RS_Spline::setClosed(const bool c) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (c == isClosed()) {
       return;
   }
@@ -633,6 +655,9 @@ void RS_Spline::setClosed(const bool c) {
 
 /** Change type */
 void RS_Spline::changeType(const RS_SplineData::SplineType newType) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (m_data.type == newType) {
       return;
   }
@@ -1274,7 +1299,14 @@ void RS_Spline::mirror(const RS_Vector &a1, const RS_Vector &a2) {
   update();
 }
 
+bool RS_Spline::acceptsControlNetEdit() const {
+  return true;
+}
+
 void RS_Spline::moveRef(const RS_Vector &ref, const RS_Vector &offset) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   // The reference points are the control points. Moving the ends of the drawn lines instead, as the
   // container does, left the control points in place and lasted only until the lines were rebuilt.
   // Callers may pass points belonging to this spline; do not invalidate or
@@ -1355,6 +1387,9 @@ double RS_Spline::getWeight(const size_t i) const {
 
 /** Add control point */
 void RS_Spline::addControlPoint(const RS_Vector &v, const double w) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   m_data.clearFitDefinition();
   const RS_SplineData::SplineType newType = m_data.type;
   changeType(RS_SplineData::SplineType::Standard);
@@ -1375,12 +1410,18 @@ void RS_Spline::addControlPoint(const RS_Vector &v, const double w) {
 }
 
 void RS_Spline::addControlPointRaw(const RS_Vector &v, const double w) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   m_data.controlPoints.push_back(v);
   m_data.weights.push_back(w);
 }
 
 /** Remove last */
 void RS_Spline::removeLastControlPoint() {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (!m_data.controlPoints.empty()) {
     m_data.clearFitDefinition();
     m_data.controlPoints.pop_back();
@@ -1394,6 +1435,9 @@ void RS_Spline::removeLastControlPoint() {
 
 /** Set weights/control/knots */
 void RS_Spline::setWeight(const size_t i, const double w) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (i < m_data.weights.size()) {
     if (sameDoubleBits(m_data.weights[i], w)) {
       update();
@@ -1411,6 +1455,9 @@ void RS_Spline::setWeight(const size_t i, const double w) {
   }
 }
 void RS_Spline::setWeights(const std::vector<double> &w) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (sameNumberBits(m_data.weights, w)) {
     update();
     return;
@@ -1426,6 +1473,9 @@ void RS_Spline::setWeights(const std::vector<double> &w) {
   update(); // fixme - is it really necessary? That might be not good for bulk update, probably call update explicitly once after all modifications?
 }
 void RS_Spline::setControlPoint(const size_t i, const RS_Vector &v) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (i < m_data.controlPoints.size()) {
     // v can refer to a fit point, which invalidation will erase.
     const RS_Vector value = v;
@@ -1442,6 +1492,9 @@ void RS_Spline::setControlPoint(const size_t i, const RS_Vector &v) {
   }
 }
 void RS_Spline::setKnot(const size_t i, const double k) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (i >= m_data.knotslist.size()) {
     return;
   }
@@ -1527,6 +1580,9 @@ void RS_Spline::setKnot(const size_t i, const double k) {
 
 /** Insert/remove control point */
 void RS_Spline::insertControlPoint(const size_t i, const RS_Vector &v, const double w, const bool preserve) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   m_data.clearFitDefinition();
   m_data.controlPoints.insert(m_data.controlPoints.begin() + i, v);
   m_data.weights.insert(m_data.weights.begin() + i, w);
@@ -1540,6 +1596,9 @@ void RS_Spline::insertControlPoint(const size_t i, const RS_Vector &v, const dou
 }
 
 void RS_Spline::removeControlPoint(const size_t i) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (i < m_data.controlPoints.size()) {
     m_data.clearFitDefinition();
     m_data.controlPoints.erase(m_data.controlPoints.begin() + i);
@@ -1557,6 +1616,9 @@ std::vector<double> RS_Spline::getKnotVector() const {
   return getUnwrappedKnotVector();
 }
 void RS_Spline::setKnotVector(const std::vector<double> &k) {
+  if (!acceptsControlNetEdit()) {
+      return;
+  }
   if (!std::all_of(k.begin(), k.end(), [](const double knot) {
         return std::isfinite(knot);
       }) || !std::is_sorted(k.begin(), k.end())) {
@@ -1834,6 +1896,9 @@ void RS_Spline::setFitPoints(const std::vector<RS_Vector> &fitPoints,
 
 bool RS_Spline::trySetFitPoints(const std::vector<RS_Vector> &fitPoints,
                                 const bool useCentripetal) {
+  if (!acceptsControlNetEdit()) {
+    return false;
+  }
   if (!RS_SplineFitBudget::allows(fitPoints.size(), 0)) {
     RS_DEBUG->print(RS_Debug::D_WARNING,
                     "RS_Spline::setFitPoints: fit-point count exceeds limit");
@@ -2049,6 +2114,9 @@ bool RS_Spline::trySetFitPoints(const std::vector<RS_Vector> &fitPoints,
 bool RS_Spline::setFitPointsWithTangents(
     const std::vector<RS_Vector> &fitPoints, const RS_Vector &startTangent,
     const RS_Vector &endTangent, const bool useCentripetal) {
+  if (!acceptsControlNetEdit()) {
+    return false;
+  }
   if (!RS_SplineFitBudget::allows(fitPoints.size(), 0)) {
     return false;
   }

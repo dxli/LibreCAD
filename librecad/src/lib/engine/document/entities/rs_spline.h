@@ -283,6 +283,8 @@ public:
 
   /** Move reference point (control point) */
   void moveRef(const RS_Vector &ref, const RS_Vector &offset) override;
+  /** False when a displayed control-net edit would drop a current definition. */
+  virtual bool acceptsControlNetEdit() const;
 
   /** Revert direction by reversing points, weights, knots */
   void revertDirection() override;

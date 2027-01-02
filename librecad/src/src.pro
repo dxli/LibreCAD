@@ -476,6 +476,7 @@ HEADERS += \
     ui/view/lc_printpreviewview.h \
     lib/information/rs_locale.h \
     lib/information/rs_information.h \
+    lib/information/lc_intersectionchildren.h \
     lib/information/rs_infoarea.h \
     lib/math/lc_archparser.h \
     lib/math/lc_convert.h \

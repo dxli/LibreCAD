@@ -406,6 +406,19 @@ TEST_CASE("A spline intersects a hatch on the boundary curve",
     addLoop(exterior, 1.6);
     exterior.update();
     requirePublished(cubic, exterior, {}, 1e-6);
+
+    // A hatch whose only child is a direct line has no loop container.
+    // The child still belongs to the published boundary.
+    RS_Hatch direct(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    auto* directLine = new RS_Line(&direct, RS_Vector{-1, 1.2}, RS_Vector{3, 1.2});
+    direct.addEntity(directLine);
+    REQUIRE(direct.count() == 1);
+    CHECK_FALSE(direct.firstEntity()->isContainer());
+    requirePublished(cubic, *directLine, {first, second}, 1e-6);
+    CHECK(cubic.getIntersection(&direct).size() == 2);
+    CHECK(RS_Information::getIntersection(&direct, &cubic, false).size() == 2);
+    CHECK(direct.isPointOnEntity(first, 1e-6));
+    requirePublished(cubic, direct, {first, second}, 1e-6);
 }
 
 TEST_CASE("A spline intersects a finite parabola or hyperbola on the span",

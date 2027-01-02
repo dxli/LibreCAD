@@ -623,6 +623,7 @@ TEST_CASE("Mirror and uniform scale preserve exact spline offset definitions",
 
     const auto beforeVertex = mirrored->getData().controlPoints;
     mirrored->moveRef(mirrored->getData().controlPoints.front(), {0, 1});
+    mirrored->setControlPoint(0, mirrored->getData().controlPoints.front() + RS_Vector{0, 1});
     REQUIRE(mirrored->hasGeneralizedSourceDefinition());
     REQUIRE(mirrored->isConsistent());
     REQUIRE(mirrored->getData().controlPoints.size() == beforeVertex.size());
@@ -636,6 +637,14 @@ TEST_CASE("Mirror and uniform scale preserve exact spline offset definitions",
     const auto* stillNative = dynamic_cast<LC_OffsetCurve*>(kept.entity.get());
     REQUIRE(stillNative);
     CHECK(stillNative->hasGeneralizedSourceDefinition());
+    REQUIRE(drawing.modify([&](LC_DocumentModificationBatch& ctx) {
+        return modify(Operation::Mirror, drawing.live(), false, ctx);
+    }));
+    REQUIRE(drawing.live().size() == 1);
+    auto* afterEdit = dynamic_cast<LC_OffsetCurve*>(drawing.live().front());
+    REQUIRE(afterEdit);
+    CHECK(afterEdit->hasGeneralizedSourceDefinition());
+    CHECK(afterEdit->rtti() == RS2::EntityOffsetCurve);
 }
 
 TEST_CASE("Native transformation APIs preserve exact translation and demote uncertifiable direct transforms",
