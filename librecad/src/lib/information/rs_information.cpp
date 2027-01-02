@@ -459,15 +459,31 @@ RS_VectorSolutions RS_Information::getIntersection(const RS_Entity* entity1, con
         }
     }
 
-    // A polyline is a container. Its quadratic does not describe the children,
-    // and the spline solvers do not walk that container themselves.
-    if (e1Type == RS2::EntityPolyline || e2Type == RS2::EntityPolyline) {
-        const RS_Entity* polyline = e1Type == RS2::EntityPolyline ? entity1 : entity2;
-        const RS_Entity* other = polyline == entity1 ? entity2 : entity1;
-        const auto* container = static_cast<const RS_EntityContainer*>(polyline);
-        for (const RS_Entity* child : lc::LC_ContainerTraverser{*container, RS2::ResolveAll}.entities()) {
+    // A polyline, a plain container or a hatch does not describe its children
+    // through a quadratic, and the spline solvers do not walk that container
+    // themselves. A hatch keeps fill-pattern lines as direct children; those
+    // lines are not the boundary, so a hatch walk stays on its loop containers.
+    const bool e1WalksChildren = e1Type == RS2::EntityPolyline || e1Type == RS2::EntityContainer
+        || e1Type == RS2::EntityHatch;
+    const bool e2WalksChildren = e2Type == RS2::EntityPolyline || e2Type == RS2::EntityContainer
+        || e2Type == RS2::EntityHatch;
+    if (e1WalksChildren || e2WalksChildren) {
+        const RS_Entity* walked = e1WalksChildren ? entity1 : entity2;
+        const RS_Entity* other = walked == entity1 ? entity2 : entity1;
+        const auto* container = static_cast<const RS_EntityContainer*>(walked);
+        const bool hatchBoundaryOnly = walked->rtti() == RS2::EntityHatch;
+        bool hatchHasLoop = false;
+        if (hatchBoundaryOnly) {
+            for (const RS_Entity* child : *container) {
+                if (child != nullptr && child->isContainer()) {
+                    hatchHasLoop = true;
+                    break;
+                }
+            }
+        }
+        const auto consider = [&](const RS_Entity* child) {
             if (child == nullptr || child == other) {
-                continue;
+                return;
             }
             const RS_VectorSolutions childHits = getIntersection(child, other, onEntities);
             for (const RS_Vector& hit : childHits) {
@@ -484,6 +500,21 @@ RS_VectorSolutions RS_Information::getIntersection(const RS_Entity* entity1, con
                 if (!duplicate) {
                     ret.push_back(hit);
                 }
+            }
+        };
+        if (hatchBoundaryOnly) {
+            for (const RS_Entity* child : *container) {
+                if (child == nullptr) {
+                    continue;
+                }
+                if (hatchHasLoop && !child->isContainer()) {
+                    continue;
+                }
+                consider(child);
+            }
+        } else {
+            for (const RS_Entity* child : lc::LC_ContainerTraverser{*container, RS2::ResolveAll}.entities()) {
+                consider(child);
             }
         }
     }

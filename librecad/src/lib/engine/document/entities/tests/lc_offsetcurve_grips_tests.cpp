@@ -470,6 +470,41 @@ TEST_CASE("Cached offset queries and editable moveRef retain complete live state
     }
 }
 
+TEST_CASE("A current generalized offset refuses a control-point edit and keeps the definition",
+          "[lc-offsetcurve][grips][generalized]") {
+    RS_SplineData data(3, false);
+    data.controlPoints = {{0, 0}, {0, 2}, {2, 2}, {2, 0}};
+    data.weights = {1, 1, 1, 1};
+    data.knotslist = {0, 0, 0, 0, 1, 1, 1, 1};
+    RS_Spline source(nullptr, data);
+    source.update();
+    const auto captured = LC_OffsetSourceGeometry::capture(source);
+    REQUIRE(captured);
+    RS_Spline cache(nullptr, data);
+    cache.update();
+    cache.move({0, 0.25});
+    auto native = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(native);
+    REQUIRE(native->hasGeneralizedSourceDefinition());
+    REQUIRE(native->rtti() == RS2::EntityOffsetCurve);
+    const auto refs = native->getRefPoints();
+    REQUIRE(refs.size() > 1);
+    const auto before = native->getData().controlPoints;
+    native->moveRef(refs.get(1), {0.1, 0.05});
+    CHECK(native->hasGeneralizedSourceDefinition());
+    CHECK(native->isDefined());
+    CHECK(native->isConsistent());
+    CHECK(native->rtti() == RS2::EntityOffsetCurve);
+    REQUIRE(native->getData().controlPoints.size() == before.size());
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        CHECK(native->getData().controlPoints[i].distanceTo(before[i]) <= 1e-12);
+    }
+    native->mirror({0, 0}, {0, 1});
+    CHECK(native->hasGeneralizedSourceDefinition());
+    CHECK(native->isConsistent());
+    CHECK(native->rtti() == RS2::EntityOffsetCurve);
+}
+
 TEST_CASE("Undefined and inconsistent offset grips delegate to ordinary spline controls without restamping",
           "[lc-offsetcurve][grips][fallback]") {
     for (const bool undefined : {false, true}) {

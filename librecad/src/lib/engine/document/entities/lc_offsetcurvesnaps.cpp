@@ -40,7 +40,11 @@ RS_VectorSolutions LC_OffsetCurve::getRefPoints() const {
 }
 
 void LC_OffsetCurve::moveRef(const RS_Vector &ref, const RS_Vector &offset) {
-    if (!hasEditableDefinition()) RS_Spline::moveRef(ref, offset);
+    // A current ellipse or generalized definition stays on the offset entity.
+    // Editing a displayed control point would drop that definition and leave
+    // a later transform to publish an ordinary spline.
+    if (hasEditableDefinition() || hasGeneralizedSourceDefinition()) return;
+    RS_Spline::moveRef(ref, offset);
 }
 
 std::optional<std::size_t> LC_OffsetCurve::definitionGripIndex(const RS_Vector &ref) const {

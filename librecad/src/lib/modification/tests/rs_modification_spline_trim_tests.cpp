@@ -298,4 +298,21 @@ TEST_CASE("A spline meets a spline-points curve and a bounded arc on the curve",
         // The display chord crosses y=1.2 near x=1.62510, about 1e-3 off the curve.
         CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
     }
+
+    RS_EntityContainer container;
+    container.addEntity(new RS_Line(&container, RS_Vector{-1, 1.2}, RS_Vector{3, 1.2}));
+    CHECK(cubic.usesCurveIntersection(&container));
+    const RS_VectorSolutions containerHits = RS_Information::getIntersection(&cubic, &container, true);
+    REQUIRE(containerHits.size() == 2);
+    RS_EntityContainer containerDrawing;
+    containerDrawing.addEntity(cubic.clone());
+    LC_Division containerDivision{&containerDrawing};
+    const QVector<RS_Vector> containerDivided = containerDivision.collectAllIntersectionsWithEntity(&container);
+    REQUIRE(containerDivided.size() == 2);
+    for (const RS_Vector& hit : containerDivided) {
+        CHECK(cubic.isPointOnEntity(hit, 1e-6));
+        CHECK(container.isPointOnEntity(hit, 1e-6));
+        CHECK(hit.y == Approx(1.2).margin(1e-6));
+        CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
+    }
 }

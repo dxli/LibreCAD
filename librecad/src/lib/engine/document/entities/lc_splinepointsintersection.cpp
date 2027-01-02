@@ -1358,13 +1358,29 @@ RS_VectorSolutions LC_SplinePoints::getIntersection(const RS_Entity* e1, const R
             // the curve. Use the spline solver, which already intersects the
             // spline-points segments.
             return static_cast<const RS_Spline*>(e2)->getIntersection(spline);
-        case RS2::EntityPolyline: {
-            // A polyline is a container. Intersect each child and keep the
-            // distinct hits.
+        case RS2::EntityPolyline:
+        case RS2::EntityContainer:
+        case RS2::EntityHatch: {
+            // A polyline, a plain container or a hatch does not describe its
+            // children through a quadratic. Intersect each child and keep the
+            // distinct hits. A hatch walk stays on its boundary loops.
             RS_VectorSolutions hits;
-            const auto* polyline = static_cast<const RS_EntityContainer*>(e2);
-            for (const RS_Entity* child : *polyline) {
+            const auto* container = static_cast<const RS_EntityContainer*>(e2);
+            const bool hatchBoundaryOnly = e2->rtti() == RS2::EntityHatch;
+            bool hatchHasLoop = false;
+            if (hatchBoundaryOnly) {
+                for (const RS_Entity* child : *container) {
+                    if (child != nullptr && child->isContainer()) {
+                        hatchHasLoop = true;
+                        break;
+                    }
+                }
+            }
+            for (const RS_Entity* child : *container) {
                 if (child == nullptr) {
+                    continue;
+                }
+                if (hatchBoundaryOnly && hatchHasLoop && !child->isContainer()) {
                     continue;
                 }
                 for (const RS_Vector& hit : getIntersection(spline, child)) {

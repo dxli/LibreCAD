@@ -35,17 +35,22 @@
 
 #include <QPainterPath>
 
+#include "lc_hatchtestsupport.h"
 #include "lc_splinebuilders.h"
 #include "rs_circle.h"
 #include "rs_arc.h"
 #include "rs_ellipse.h"
 #include "rs_information.h"
+#include "rs_entitycontainer.h"
+#include "rs_hatch.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 #include "lc_curvejet.h"
 #include "lc_quadratic.h"
 #include "lc_parabola.h"
 #include "lc_hyperbola.h"
+#include "rs_settings.h"
+#include "rs_system.h"
 #include "rs_vector.h"
 
 using Catch::Approx;
@@ -1315,6 +1320,68 @@ TEST_CASE("A quadratic spline-points hit stays on the curve",
         CHECK(polyline.isPointOnEntity(hit, 1e-7));
         CHECK(hit.y == Approx(0.5).margin(1e-9));
     }
+
+    RS_EntityContainer container;
+    container.addEntity(new RS_Line(&container, RS_Vector{-1.0, 0.5}, RS_Vector{3.0, 0.5}));
+    const auto containerHits = RS_Information::getIntersection(&peak, &container, true);
+    const auto containerReversed = RS_Information::getIntersection(&container, &peak, true);
+    REQUIRE(containerHits.size() == 2);
+    REQUIRE(containerReversed.size() == 2);
+    REQUIRE(LC_SplinePoints::getIntersection(&peak, &container).size() == 2);
+    for (const RS_Vector& hit : containerHits) {
+        CHECK(peak.isPointOnEntity(hit, 1e-7));
+        CHECK(container.isPointOnEntity(hit, 1e-7));
+        CHECK(hit.y == Approx(0.5).margin(1e-9));
+    }
+
+    RS_Hatch hatch(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    auto* loop = new RS_EntityContainer(&hatch);
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1.0, 0.5}, RS_Vector{3.0, 0.5}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3.0, 0.5}, RS_Vector{3.0, 1.5}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3.0, 1.5}, RS_Vector{-1.0, 1.5}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1.0, 1.5}, RS_Vector{-1.0, 0.5}));
+    hatch.addEntity(loop);
+    hatch.update();
+    const auto hatchHits = RS_Information::getIntersection(&peak, &hatch, true);
+    const auto hatchReversed = RS_Information::getIntersection(&hatch, &peak, true);
+    REQUIRE(hatchHits.size() == 2);
+    REQUIRE(hatchReversed.size() == 2);
+    REQUIRE(LC_SplinePoints::getIntersection(&peak, &hatch).size() == 2);
+    for (const RS_Vector& hit : hatchHits) {
+        CHECK(peak.isPointOnEntity(hit, 1e-7));
+        CHECK(hatch.isPointOnEntity(hit, 1e-7));
+        CHECK(hit.y == Approx(0.5).margin(1e-9));
+    }
+
+    REQUIRE(lc::test::application() != nullptr);
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_SYSTEM->init("LibreCAD", "tests", "librecad", "librecad_tests");
+    lc::test::SourcePatterns patterns;
+    RS_Hatch patterned(nullptr, RS_HatchData(false, 1.0, 0.0, "ANSI31"));
+    auto* patternedLoop = new RS_EntityContainer(&patterned);
+    patternedLoop->addEntity(new RS_Line(patternedLoop, RS_Vector{-1.0, 0.5}, RS_Vector{3.0, 0.5}));
+    patternedLoop->addEntity(new RS_Line(patternedLoop, RS_Vector{3.0, 0.5}, RS_Vector{3.0, 1.5}));
+    patternedLoop->addEntity(new RS_Line(patternedLoop, RS_Vector{3.0, 1.5}, RS_Vector{-1.0, 1.5}));
+    patternedLoop->addEntity(new RS_Line(patternedLoop, RS_Vector{-1.0, 1.5}, RS_Vector{-1.0, 0.5}));
+    patterned.addEntity(patternedLoop);
+    patterned.update();
+    CHECK_FALSE(patterned.getData().solid);
+    CHECK(patterned.isContainer());
+    bool patternedHasLoop = false;
+    bool patternedHasLine = false;
+    for (RS_Entity* child : patterned) {
+        if (child == nullptr) {
+            continue;
+        }
+        patternedHasLoop = patternedHasLoop || child->isContainer();
+        patternedHasLine = patternedHasLine || !child->isContainer();
+    }
+    CHECK(patternedHasLoop);
+    CHECK(patternedHasLine);
+    const auto patternedHits = RS_Information::getIntersection(&peak, &patterned, true);
+    REQUIRE(patternedHits.size() == 2);
+    REQUIRE(RS_Information::getIntersection(&patterned, &peak, true).size() == 2);
+    REQUIRE(LC_SplinePoints::getIntersection(&peak, &patterned).size() == 2);
 }
 
 TEST_CASE("Spline-points line nearest uses finite local XYZ geometry",
