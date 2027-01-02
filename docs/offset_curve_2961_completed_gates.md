@@ -791,6 +791,9 @@ and 8 were still running, including `Check the workflows`,
 `DetectMsixChanges`, `Headless (ON)`, `Headless (OFF)`,
 `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs and
 `Analyze`. None had failed. `BuildMacOS`, the pixi builds and
+`CodeQL` had not yet appeared. Rechecked at 1:19 PM ET, 14 checks
+had reported: 1 success, 1 skipped and 12 still running. The
+successful check was `Check the workflows`. `BuildMacOS` and
 `CodeQL` had not yet appeared. On the previous head `15acd7649`, 23 checks
 had reported: 4 success, 8 skipped, 5 cancelled, 5 still running
 and `CodeQL` neutral. Cancelled after the later push were

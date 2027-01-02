@@ -720,7 +720,13 @@ including `Check the workflows`, `DetectMsixChanges`,
 `Headless (ON)`, `Headless (OFF)`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs and `Analyze (cpp, none)`. None had
 failed. `BuildMacOS`, the pixi builds and `CodeQL` had not yet
-appeared. On the previous head
+appeared. Rechecked at 1:19 PM ET, 14 checks had reported: 1
+success, 1 skipped and 12 still running. The successful check was
+`Check the workflows`. `Security scan` was skipped. Still running
+were `Headless (ON)`, `Headless (OFF)`, `DetectMsixChanges`,
+`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
+`Analyze (cpp, none)` and the five pixi builds. None had failed.
+`BuildMacOS` and `CodeQL` had not yet appeared. On the previous head
 `15acd7649d39e1c55acd7ba5714e031133801cae`, 23 checks had
 reported: 4 success, 8 skipped, 5 cancelled, 5 still running and
 `CodeQL` neutral. The successful checks stayed `Check the
