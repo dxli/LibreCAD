@@ -810,8 +810,13 @@ Rechecked at 2:32 PM ET, 22 checks had reported: 8 success,
 running were `BuildMacOS`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `Analyze` and
 `build_with_pixi (macos-15-intel)`. None had failed. `CodeQL`
-had not yet appeared. On the previous head `15acd7649`, the
-unfinished
+had not yet appeared. Rechecked at 2:53 PM ET, 23 checks had
+reported: 10 success, 9 skipped and 4 still running.
+`BuildMacOS` and `build_with_pixi (macos-15-intel)` had also
+succeeded. `UpdateAssets` had appeared and skipped. Still
+running were `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs and `Analyze`. None had failed. `CodeQL` had not yet
+appeared. On the previous head `15acd7649`, the unfinished
 checks had been cancelled. `CodeQL` on that head finished as
 neutral. None of those previous-head checks had failed. On the
 previous head `b7c93ef7`, 24 checks had reported: 4 success,

@@ -792,7 +792,14 @@ and 6 still running. `build_with_pixi (macos-latest)` had also
 succeeded. Still running were `BuildMacOS`, `VerifyDwgDxfFast`,
 both `VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)` and
 `build_with_pixi (macos-15-intel)`. None had failed.
-`CodeQL` had not yet appeared.
+`CodeQL` had not yet appeared. Rechecked at 2:53 PM ET,
+23 checks had reported on the live head: 10 success, 9 skipped
+and 4 still running. `BuildMacOS` and
+`build_with_pixi (macos-15-intel)` had also succeeded.
+`UpdateAssets` had appeared and skipped. Still running were
+`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs and
+`Analyze (cpp, none)`. None had failed. `CodeQL` had not yet
+appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
