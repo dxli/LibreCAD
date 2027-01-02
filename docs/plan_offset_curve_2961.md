@@ -95,7 +95,7 @@ on `master`. Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 | `cursor/offset-spline-parabola-ac86` | `3ebda00c97beeb65fc06713bfc253cec084813c9` | based on `dca87bb71` | Spline versus finite parabolas and hyperbolas pushed; uncredited |
 | `cursor/offset-cubic-nearest-ac86` | `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` | based on `3ebda00c9` | Cubic nearest-point root pushed; uncredited |
 | `cursor/offset-spline-construction-ac86` | `181ddb6a66625beb7ff14033e21cc81c200c2f9b` | based on `3a8067cf8` | Spline versus construction line pushed; uncredited |
-| `cursor/offset-spline-polyline-ac86` | `ac995addc1d85051bd85b0c99ffa36ca7b211be8` | official #3508 head; parent `1e741703` | Snap and batch-trim spline-cache hits pushed; characterization not rechecked on this head; uncredited |
+| `cursor/offset-spline-polyline-ac86` | `ac995addc1d85051bd85b0c99ffa36ca7b211be8` | official #3508 head; parent `1e741703` | Snap and batch-trim spline-cache hits rechecked; #3501 refusal still holds; uncredited |
 | `cursor/offset-spline-container-ac86` | `1862dd1987ed167999757a594a4ef1cee093c241` | based on `27c39f7c0` | Curve versus plain container pushed; uncredited |
 | `cursor/offset-spline-hatch-ac86` | `18871f3727684ba5debdf30ef01e5682fe398f37` | based on `1862dd198` | Curve versus hatch boundary pushed; uncredited |
 
@@ -267,11 +267,14 @@ container or the drawing published the chord crossings
 published 0 hits for those drawing and block pairs, trim cut at the
 same chord crossing, and divide published the two chord crossings.
 Head `1e74170363eaa30f239567b75b8b4e8bc5e2a040` walks the drawing
-and the block and keeps those hits on the child curve. Snap and
-batch trim still publish the chord crossings on that head. Head
-`ac995addc1d85051bd85b0c99ffa36ca7b211be8` is pushed to keep those
-snap and batch-trim hits on the spline cache. This recheck did not
-re-run that characterization. The pull request was
+and the block and keeps those hits on the child curve. A recheck of
+that head still published the chord snap `(0.374896, 1.2)` and the
+batch-trim chord crossings `(0.374896, 1.2)` and `(1.6251, 1.2)`.
+`master` `a5c2fda86` published the same chord snap and batch-trim
+points, and 0 information hits for those pairs. Head
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8` publishes the analytic
+snap `(0.373901, 1.2)` and the two analytic batch-trim hits for the
+cubic, the offset, a container and the drawing. The pull request was
 not merged. This record stays uncredited.
 Fit intent A1.b/c and
 E1, D0, packaged interaction, AutoCAD, U3, F2 and F3 remain open.
@@ -539,7 +542,16 @@ None of those previous-head checks had failed. Rechecked on
 and `Check the workflows` were running, and `Analyze`,
 `VerifyDwgDxfFast` and both `VerifyDwgDxfWindows` jobs were
 queued. None had failed. `BuildMacOS`, the pixi builds and
-`CodeQL` had not yet appeared.
+`CodeQL` had not yet appeared. Rechecked at 12:17 PM ET, 22 checks
+had reported: 4 success, 8 skipped and 10 still running. The
+successful checks were `Headless (ON)`, `Headless (OFF)`,
+`Check the workflows` and `DetectMsixChanges`. Still running were
+`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze (cpp, none)` and the five pixi builds. None had
+failed. `CodeQL` had not yet appeared. The unfinished checks on
+`1e74170363eaa30f239567b75b8b4e8bc5e2a040` were cancelled after the
+later push. `CodeQL` on that head finished as neutral. The four
+successful checks on that previous head stayed successful.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
@@ -606,10 +618,20 @@ spline-cache container case (1 case, 28 assertions),
 assertions), the current generalized offset grips case (1 case, 28
 assertions), `[lc-offsetcurve][native]` (33 cases, 5139
 assertions) and `[LC_SplinePoints]` (62 cases, 5465 assertions). A
-current spline offset still refuses a vertex edit, `setDegree`,
-`setClosed` and the other control-net edits, and a later Mirror
-leaves an offset-curve entity. Native fit-point edits on that
-cache still succeed.
+focused Release build of
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8` passed the spline-cache
+container case (1 case, 34 assertions), `[spline-intersect]`
+(14 cases, 876 assertions), `[spline-trim]` (5 cases, 148
+assertions), the batch-trim spline case (1 case, 8 assertions),
+`[batch]` (19 cases, 1043 assertions), `[lc_division]` (13 cases,
+192 assertions), `[snap]` (54 cases, 12715 assertions), the current
+generalized offset grips case (1 case, 28 assertions),
+`[lc-offsetcurve][native]` (33 cases, 5139 assertions) and
+`[LC_SplinePoints]` (62 cases, 5465 assertions). A current spline
+offset still refuses a vertex edit, `setDegree`, `setClosed` and
+the other control-net edits, and a later Mirror leaves an
+offset-curve entity. Native fit-point edits on that cache still
+succeed.
 Offset still creates `LC_OffsetCurve`. Current master
 `a5c2fda86` already passed the ellipse Offset two-click and mouse-move
 preview tests, so this pull request includes that master behavior and
@@ -746,11 +768,10 @@ scaled witnesses where the operation or changed code makes them meaningful.
 ### Open Offset issues after the post-#3193 merges
 
 Official pull request #3508 at
-`1e74170363eaa30f239567b75b8b4e8bc5e2a040` carried the #3501
-control-net refusal. Native tests that rebuild fit points on an
-adopted offset cache still succeeded on that head. The later head
-`ac995addc1d85051bd85b0c99ffa36ca7b211be8` was not rechecked for
-that refusal in this snapshot. Current master already carries the #3502 ellipse
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8` carries the #3501
+control-net refusal. The current generalized offset grips case
+still passes, and native tests that rebuild fit points on an
+adopted offset cache still succeed. Current master already carries the #3502 ellipse
 Offset behavior, and this pull request includes that master behavior.
 Both GitHub issues stay open. Local `offset` is not pushed.
 
@@ -851,9 +872,9 @@ since [`d4c18a90a`][prior]. Restore is pushed on
    `1e74170363eaa30f239567b75b8b4e8bc5e2a040` publishes those
    drawing and block hits and stays uncredited. On that head, snap
    nearest intersection and batch trim still publish the chord
-   crossings. Head `ac995addc1d85051bd85b0c99ffa36ca7b211be8` is
-   pushed to keep those hits on the spline cache and stays
-   uncredited until that characterization is rechecked.
+   crossings. Head `ac995addc1d85051bd85b0c99ffa36ca7b211be8`
+   publishes those snap and batch-trim hits on the spline cache and
+   stays uncredited.
    Spline-points cut, pair intersection and curved conic hits also
    remain open on `master`.
 

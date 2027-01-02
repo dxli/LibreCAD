@@ -717,17 +717,17 @@ the cubic still published 0 hits with the on-entity filter. Head
 child curve. Head `1e74170363eaa30f239567b75b8b4e8bc5e2a040` walks
 the drawing and the block and keeps those hits on the child curve.
 On that head, snap and batch trim still publish the chord crossings.
-Head `ac995addc1d85051bd85b0c99ffa36ca7b211be8` is pushed to keep
-those snap and batch-trim hits on the spline cache. This recheck
-did not re-run that characterization. Rechecked at 12:09 PM ET,
+Head `ac995addc1d85051bd85b0c99ffa36ca7b211be8` publishes those
+snap and batch-trim hits on the spline cache. A recheck of
+`1e741703` and of `master` `a5c2fda86` still published the chord
+snap and batch-trim points. Rechecked at 12:17 PM ET,
 `Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
-`DetectMsixChanges` had succeeded on `1e741703`. After the later
-push, both `VerifyDwgDxfWindows` jobs on that head were cancelled.
-`CodeQL` finished as neutral. Other unfinished jobs on that head
-were still running immediately after the push. None had failed.
-On the live head, 8 checks had reported: `Security scan` was
-skipped, Headless and the workflow check were running, and the
-DWG/DXF and Analyze jobs were queued. None had failed.
+`DetectMsixChanges` had succeeded on the live head.
+`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze` and the pixi builds were still running. None had
+failed. `CodeQL` had not yet appeared. The unfinished checks on
+`1e741703` were cancelled after the later push. `CodeQL` on that
+head finished as neutral.
 The unfinished checks on
 `c4c697e14aaec5aa68e2e5c7338a70e68704eb04` were cancelled after the
 later push. `CodeQL` on that head finished as neutral. The
