@@ -671,31 +671,39 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`27c39f7c0e44cb2c487182233eb44f201b13dcbf`. GitHub shows no reviews on
-that pull request. A finished local review of that head found that
-#3508 is not ready to squash-merge: the 10 commits mix trim through
-polyline, and the master diff is not only the polyline slice. Later
-pushed heads `1862dd19` on `cursor/offset-spline-container-ac86` and
-`18871f37` on `cursor/offset-spline-hatch-ac86` are not in pull request
-3508. Local `offset` remains uncredited and unpushed.
+`dfe7485c6152978372ff0d79541106ffed7cba28`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 12 commits, 22 files,
++2727/-41. GitHub shows no reviews on that pull request. The title is
+still `Cursor/offset spline polyline ac86` and the body is still
+`topology of polyline offset curves`, because the title and body
+update failed and was not retried. Head
+`63487e5e6733434cd5625e9a2705b44007682735` still dropped published
+hits for a hatch whose only child is a direct line. The new head
+publishes those hits for a loop boundary and a direct boundary child,
+keeps fill-pattern lines out of the boundary walk, and uses one shared
+child rule for the information, spline and spline-points callers. A
+current spline offset refuses a control-net edit, and a later Mirror
+keeps `LC_OffsetCurve`. Current master already passed the ellipse
+Offset two-click and mouse-move preview tests. The pull request was
+not merged. Local `offset` remains uncredited and unpushed.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
 
 [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) remains open.
-The #3501 fix is a plan item on local `offset`: keep a current spline
-offset as the offset-curve entity through a vertex edit and a later
-Mirror, by refusing a control-point edit while the generalized
+Pull request #3508 keeps a current spline offset as the offset-curve
+entity through a vertex edit, a degree or closed change, and a later
+Mirror, by refusing those control-net edits while the generalized
 definition is current. The issue also asks for no new entity. Offset
 still creates the editable offset-curve entity required by #2961.
-A local fix on `offset` does not close the GitHub issue.
+That pull-request fix does not close the GitHub issue.
 
 [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) remains open.
-The #3502 fix is a plan item on local `offset`: keep the ellipse
-Offset preview on mouse move, and make the click or the second click
-add the offset. Local tests cover that path. Packaged confirmation of
-ellipse Offset clicks and mouse-move preview is still required, and
-the GitHub issue stays open. These issue records leave 26/63
-milestones, 7/21 gates, D 0/8 and H 0/5 unchanged.
+Current master `a5c2fda86` already passed the ellipse Offset two-click
+and mouse-move preview tests. Pull request #3508 includes that master
+behavior and does not add a second Offset-action fix. Packaged
+confirmation of ellipse Offset clicks and mouse-move preview is still
+required, and the GitHub issue stays open. These issue records leave
+26/63 milestones, 7/21 gates, D 0/8 and H 0/5 unchanged.
 
 ## Earlier progress procedure (superseded)
 
