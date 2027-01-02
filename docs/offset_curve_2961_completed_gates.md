@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`db891a5a6048ec5a713de08ecbe8f2b452444781`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 13 commits, 22 files,
-+2808/-41. GitHub shows no reviews on that pull request. The title is
+`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 14 commits, 22 files,
++2807/-41. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -685,17 +685,21 @@ loop boundary and a direct boundary child, keeps fill-pattern lines
 out of the boundary walk, and uses one shared child rule for the
 information, spline and spline-points callers. On that head, trim and
 divide still walked a patterned hatch as a container and could cut at
-a fill line. The current head intersects the hatch itself, so those
-cuts stay on the boundary. A focused Release build passed the
-patterned-hatch case, `[spline-intersect]`, the current generalized
-offset grips case and `[spline-trim]`. Check runs on the current head were still unfinished when this record
-was written. Check the workflows and DetectMsixChanges had succeeded,
-the remaining build and test jobs were still running, and no failed
-check had been reported. A current spline offset refuses a control-net
-edit, and a later Mirror keeps `LC_OffsetCurve`. Current master
-already passed the ellipse Offset two-click and mouse-move preview
-tests. The pull request was not merged. Local `offset` remains
-uncredited and unpushed.
+a fill line. Head `db891a5a6048ec5a713de08ecbe8f2b452444781`
+intersects the hatch itself, so those cuts stay on the boundary. That
+head then failed
+`VerifyDwgDxfFast` because the control-net refusal also blocked the
+native fit-point edits those tests still require. The current head
+allows `trySetFitPoints` and `setFitPointsWithTangents` on that
+cache. A focused Release build of the current head passed
+`[lc-offsetcurve][native]` (33 cases, 5139 assertions), the current
+generalized offset grips case and the patterned-hatch case. Check
+runs on the current head had not finished when this record was
+written. A current spline offset still refuses a vertex edit and
+the other control-net edits, and a later Mirror keeps
+`LC_OffsetCurve`. Current master already passed the ellipse Offset
+two-click and mouse-move preview tests. The pull request was not
+merged. Local `offset` remains uncredited and unpushed.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
 
@@ -703,7 +707,8 @@ is addressed by #3503 for the reconstructed open straight polyline.
 Pull request #3508 keeps a current spline offset as the offset-curve
 entity through a vertex edit, a degree or closed change, and a later
 Mirror, by refusing those control-net edits while the generalized
-definition is current. The issue also asks for no new entity. Offset
+definition is current. Native fit-point edits on that cache still
+succeed. The issue also asks for no new entity. Offset
 still creates the editable offset-curve entity required by #2961.
 That pull-request fix does not close the GitHub issue.
 
