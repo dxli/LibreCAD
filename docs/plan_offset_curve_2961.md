@@ -769,6 +769,17 @@ and 10 still running. The successful checks were
 had been cancelled. `CodeQL` on that head finished as neutral.
 The four successful checks on that previous head stayed
 successful. None of those previous-head checks had failed.
+Rechecked at 1:51 PM ET, 22 checks had reported on the live
+head: 6 success, 8 skipped and 8 still running. The successful
+checks were `Headless (ON)`, `Headless (OFF)`,
+`Check the workflows`, `DetectMsixChanges`,
+`build_with_pixi (ubuntu-latest)` and
+`build_with_pixi (ubuntu-24.04-arm)`. Still running were
+`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze (cpp, none)`, `build_with_pixi (macos-latest)`,
+`build_with_pixi (macos-15-intel)` and
+`build_with_pixi (windows-latest)`. None had failed.
+`CodeQL` had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining

@@ -790,14 +790,16 @@ integral, while the signed chord sum was `-2.39609527588` and a
 curve sample of `∫ x dy` was `-2.39999999`. Head
 `5c1fa91baeea4cfb61900bbc9bbd8ed3346598ce` publishes the signed
 curve integral `-2.4`. A recheck of that head still published
-`momentLineIntegrals` area `2.39609527588`. Rechecked at 1:31 PM
-ET, 22 checks had reported on that head: 4 success, 8 skipped
-and 10 still running. The successful checks were
-`Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
-`DetectMsixChanges`. Still running were `BuildMacOS`,
-`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs, `Analyze`
-and the five pixi builds. None had failed. `CodeQL` had not yet
-appeared. On the previous head `15acd7649`, the unfinished
+`momentLineIntegrals` area `2.39609527588`. Rechecked at 1:51 PM
+ET, 22 checks had reported on that head: 6 success, 8 skipped
+and 8 still running. The successful checks were
+`Headless (ON)`, `Headless (OFF)`, `Check the workflows`,
+`DetectMsixChanges`, `build_with_pixi (ubuntu-latest)` and
+`build_with_pixi (ubuntu-24.04-arm)`. Still running were
+`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze`, and the macOS and Windows pixi builds. None had
+failed. `CodeQL` had not yet appeared. On the previous head
+`15acd7649`, the unfinished
 checks had been cancelled. `CodeQL` on that head finished as
 neutral. None of those previous-head checks had failed. On the
 previous head `b7c93ef7`, 24 checks had reported: 4 success,
