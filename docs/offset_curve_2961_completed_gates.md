@@ -690,7 +690,8 @@ cuts stay on the boundary. A focused Release build passed the
 patterned-hatch case, `[spline-intersect]`, the current generalized
 offset grips case and `[spline-trim]`. Check runs on the current head were still unfinished when this record
 was written. Check the workflows and DetectMsixChanges had succeeded,
-and no failed check had been reported. A current spline offset refuses a control-net
+the remaining build and test jobs were still running, and no failed
+check had been reported. A current spline offset refuses a control-net
 edit, and a later Mirror keeps `LC_OffsetCurve`. Current master
 already passed the ellipse Offset two-click and mouse-move preview
 tests. The pull request was not merged. Local `offset` remains

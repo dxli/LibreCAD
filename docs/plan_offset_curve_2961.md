@@ -404,8 +404,8 @@ LibreCAD/LibreCAD. GitHub reports head
 `mergeable_state` blocked, and no reviews. Check runs on that head
 were still unfinished when this plan was written. Check the workflows
 and DetectMsixChanges had succeeded, several packaging jobs were
-skipped, BuildMacOS was queued, and the Pixi, DWG/DXF, Analyze and
-Headless jobs were in progress. No failed check had been reported. The title and body could not be updated because
+skipped, and BuildMacOS, the Pixi, DWG/DXF, Analyze and Headless jobs
+were in progress. No failed check had been reported. The title and body could not be updated because
 `ManagePullRequest` refused the github.com URL and access was not
 granted. That path was not retried. Remaining implementation stays
 uncredited. Local `offset` is not pushed.
