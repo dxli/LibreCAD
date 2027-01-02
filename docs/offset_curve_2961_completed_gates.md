@@ -652,9 +652,15 @@ pushed at `692ede2aeecf26264814d39d88c4ca8ff36abc86`, pair at
 `e8568bd2cd7bb42763503d35850dc14527f46b1e`, conic at
 `0ca358c96e93cc7844e3d23677b1cff5a91cb86f`, open spline intersection
 at `7e80a5b99d355a134d3b84a469f851d6ea1a78d3`, spline trim at
-`07dfaf135bd100a82cbd5debd04ccad55136d9df`, and closed-spline
-intersection at `397703feb8b3d3676f39af051f8200a1bae1a8b6`. Those
-heads stay uncredited. D remains 0/8 and H remains 0/5.
+`07dfaf135bd100a82cbd5debd04ccad55136d9df`, closed-spline
+intersection at `397703feb8b3d3676f39af051f8200a1bae1a8b6`,
+plain-container intersection at
+`1862dd1987ed167999757a594a4ef1cee093c241`, and hatch-boundary
+intersection at `18871f3727684ba5debdf30ef01e5682fe398f37`. Local
+branch `offset` keeps the hatch head. Those heads stay uncredited. D
+remains 0/8 and H remains 0/5. Official pull-request creation against
+LibreCAD/LibreCAD failed with
+`Git enterprise instance not found for hostname: github.com-3`.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
 
