@@ -779,6 +779,13 @@ checks were `Headless (ON)`, `Headless (OFF)`,
 jobs, `Analyze (cpp, none)`, `build_with_pixi (macos-latest)`,
 `build_with_pixi (macos-15-intel)` and
 `build_with_pixi (windows-latest)`. None had failed.
+`CodeQL` had not yet appeared. Rechecked at 2:12 PM ET,
+22 checks had reported on the live head: 7 success, 8 skipped
+and 7 still running. The successful checks also included
+`build_with_pixi (windows-latest)`. Still running were
+`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze (cpp, none)`, `build_with_pixi (macos-latest)`
+and `build_with_pixi (macos-15-intel)`. None had failed.
 `CodeQL` had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and

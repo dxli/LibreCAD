@@ -798,8 +798,13 @@ and 8 still running. The successful checks were
 `build_with_pixi (ubuntu-24.04-arm)`. Still running were
 `BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
 jobs, `Analyze`, and the macOS and Windows pixi builds. None had
-failed. `CodeQL` had not yet appeared. On the previous head
-`15acd7649`, the unfinished
+failed. `CodeQL` had not yet appeared. Rechecked at 2:12 PM ET,
+22 checks had reported: 7 success, 8 skipped and 7 still
+running. `build_with_pixi (windows-latest)` had also succeeded.
+Still running were `BuildMacOS`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs, `Analyze`, and the two macOS pixi
+builds. None had failed. `CodeQL` had not yet appeared. On the
+previous head `15acd7649`, the unfinished
 checks had been cancelled. `CodeQL` on that head finished as
 neutral. None of those previous-head checks had failed. On the
 previous head `b7c93ef7`, 24 checks had reported: 4 success,
