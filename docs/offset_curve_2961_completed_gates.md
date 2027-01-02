@@ -751,7 +751,11 @@ including `Headless (ON)`, `Headless (OFF)`,
 `Check the workflows`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `Analyze` and `DetectMsixChanges`.
 None had failed. `BuildMacOS`, the pixi builds and `CodeQL` had
-not yet appeared. After the
+not yet appeared. Rechecked at 1:00 PM ET, 14 checks had
+reported: `Check the workflows` had succeeded, `Security scan`
+was skipped, one pixi build was queued, and 11 were still
+running. None had failed. `BuildMacOS` and `CodeQL` had not yet
+appeared. After the
 later push, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
 `Analyze` and `build_with_pixi (ubuntu-latest)` on `b4ab09fd`
 were cancelled. `CodeQL` on that head finished as neutral. The
