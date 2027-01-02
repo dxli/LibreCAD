@@ -62,7 +62,7 @@ Follow-up review heads live on the pushed
 and the named issue fixes are kept on the local branch `offset`.
 That branch is not pushed. Official pull request #3508 uses
 `cursor/offset-spline-polyline-ac86` at
-`15acd7649d39e1c55acd7ba5714e031133801cae`. Remote `dli` has no
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c`. Remote `dli` has no
 `refs/heads/offset`. Those review branches stay
 uncredited until this plan's own closure evidence exists. A coordinator
 check of a pushed head is not that evidence. Final build qualification,
@@ -95,7 +95,7 @@ on `master`. Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 | `cursor/offset-spline-parabola-ac86` | `3ebda00c97beeb65fc06713bfc253cec084813c9` | based on `dca87bb71` | Spline versus finite parabolas and hyperbolas pushed; uncredited |
 | `cursor/offset-cubic-nearest-ac86` | `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` | based on `3ebda00c9` | Cubic nearest-point root pushed; uncredited |
 | `cursor/offset-spline-construction-ac86` | `181ddb6a66625beb7ff14033e21cc81c200c2f9b` | based on `3a8067cf8` | Spline versus construction line pushed; uncredited |
-| `cursor/offset-spline-polyline-ac86` | `15acd7649d39e1c55acd7ba5714e031133801cae` | official #3508 head; parent `7d38d9c8` | Spline endpoint direction follows the curve; #3501 refusal still holds; uncredited |
+| `cursor/offset-spline-polyline-ac86` | `b7c93ef7b0d8a89aa271b18602f1d383f5e4183c` | official #3508 head; parent `15acd7649` | Spline tangent follows the curve; #3501 refusal still holds; uncredited |
 | `cursor/offset-spline-container-ac86` | `1862dd1987ed167999757a594a4ef1cee093c241` | based on `27c39f7c0` | Curve versus plain container pushed; uncredited |
 | `cursor/offset-spline-hatch-ac86` | `18871f3727684ba5debdf30ef01e5682fe398f37` | based on `1862dd198` | Curve versus hatch boundary pushed; uncredited |
 
@@ -306,9 +306,21 @@ and last display chords published `1.53922080322` and
 returned `0` while its samples were about `0` and `2π`. Head
 `15acd7649d39e1c55acd7ba5714e031133801cae` publishes
 `getDirection1` and `getDirection2` `1.57079632679` on the cubic
-and on that adopted offset. The same recheck still published an
-invalid tangent at the midpoint, and `areaLineIntegral`
-`2.39609527588` against a sampled area of `-2.39999999`. The pull
+and on that adopted offset. A recheck of that head and of `master`
+`a5c2fda86` still published an invalid tangent at the start, the
+midpoint and the end. On `master`, the nearest child chord at the
+midpoint published tangent angle `6.22068532835`, while the curve
+sample was `0`. On `15acd7649`, the nearest entity was the spline
+itself, and that spline still returned the invalid entity default.
+`RS_Spline` did not override `getTangentDirection`. The same
+recheck still published `areaLineIntegral` `2.39609527588` against
+a sampled area of `-2.39999999`. Head
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c` publishes the curve
+tangent: midpoint angle `0` on the cubic and on that adopted
+offset, start angle `1.57079632679`, and end angle
+`4.71238898038`. A recheck of that head still published
+`areaLineIntegral` `2.39609527588` against the sampled area
+`-2.39999999`. The pull
 request was not merged. This record stays uncredited.
 Fit intent A1.b/c and
 E1, D0, packaged interaction, AutoCAD, U3, F2 and F3 remain open.
@@ -490,9 +502,9 @@ That focused pass does not credit the combined head.
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD. GitHub reports head
 `dxli:cursor/offset-spline-polyline-ac86` at
-`15acd7649d39e1c55acd7ba5714e031133801cae`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 23 commits, 27 files,
-+3648/-58, title `Cursor/offset spline polyline ac86`, body
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 24 commits, 27 files,
++3745/-58, title `Cursor/offset spline polyline ac86`, body
 `topology of polyline offset curves`, `mergeable` true,
 `mergeable_state` blocked, and no reviews. Head
 `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` passed
@@ -701,6 +713,23 @@ Rechecked at 1:11 PM ET, 22 checks had reported: 4 success,
 `b4ab09fd970429b7de1c9591ece2bc7917321e74` had no unfinished
 checks left. Each had 4 success, 8 skipped, 11 cancelled and
 `CodeQL` neutral. None of those previous-head checks had failed.
+Rechecked at 1:18 PM ET on
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c`, 9 checks had
+reported: `Security scan` was skipped, and 8 were still running,
+including `Check the workflows`, `DetectMsixChanges`,
+`Headless (ON)`, `Headless (OFF)`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs and `Analyze (cpp, none)`. None had
+failed. `BuildMacOS`, the pixi builds and `CodeQL` had not yet
+appeared. On the previous head
+`15acd7649d39e1c55acd7ba5714e031133801cae`, 23 checks had
+reported: 4 success, 8 skipped, 5 cancelled, 5 still running and
+`CodeQL` neutral. The successful checks stayed `Check the
+workflows`, `DetectMsixChanges`, `Headless (OFF)` and
+`Headless (ON)`. Cancelled after the later push were
+`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
+`Analyze (cpp, none)` and `build_with_pixi (ubuntu-24.04-arm)`.
+Still running were `BuildMacOS` and the other four pixi builds.
+None of those previous-head checks had failed.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
@@ -831,6 +860,22 @@ current generalized offset grips case (1 case, 28 assertions),
 (1 case, 169 assertions), `[lc-offsetcurve][native]` (33 cases,
 5139 assertions), the renamed offset types case (1 case, 1314
 assertions) and `[LC_SplinePoints]` (62 cases, 5465 assertions). A
+focused Release build of
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c` passed the spline
+tangent case (1 case, 17 assertions), the spline endpoint-direction
+case (1 case, 22 assertions), the spline length case (1 case, 39
+assertions), the spline middle-point case (1 case, 12 assertions),
+the spline nearest-point case (1 case, 9 assertions),
+`[spline-intersect]` (19 cases, 975 assertions), `[spline-trim]`
+(5 cases, 148 assertions), the batch-trim spline case (1 case, 8
+assertions), `[batch]` (19 cases), `[lc_division]` (13 cases, 192
+assertions), `[snap]` (54 cases, 12715 assertions), the
+construction-layer catch case (1 case, 10 assertions), the current
+generalized offset grips case (1 case, 28 assertions),
+`[RS_Spline]` (110 cases, 9194 assertions), the discontinuity case
+(1 case, 169 assertions), `[lc-offsetcurve][native]` (33 cases,
+5139 assertions), the renamed offset types case (1 case, 1314
+assertions) and `[LC_SplinePoints]` (62 cases, 5465 assertions). A
 current spline offset still refuses
 a vertex edit, `setDegree`, `setClosed` and the other control-net
 edits, and a later Mirror leaves an offset-curve entity. Native
@@ -869,7 +914,7 @@ defect in Restore, Through or cut. Pair and conic cannot both merge
 onto `master` without a conflict. Intersect and trim overlap, and trim
 already contains the intersection solver plus trim and divide. Official
 pull request #3508 is open at
-`15acd7649d39e1c55acd7ba5714e031133801cae`. GitHub shows no reviews on
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c`. GitHub shows no reviews on
 it. The pull request was not merged and is not ready to squash-merge.
 
 Merge policy: squash-merge only an official LibreCAD/LibreCAD pull
@@ -971,7 +1016,7 @@ scaled witnesses where the operation or changed code makes them meaningful.
 ### Open Offset issues after the post-#3193 merges
 
 Official pull request #3508 at
-`15acd7649d39e1c55acd7ba5714e031133801cae` carries the #3501
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c` carries the #3501
 control-net refusal. The current generalized offset grips case
 still passes, and native tests that rebuild fit points on an
 adopted offset cache still succeed. Current master already carries the #3502 ellipse
@@ -1089,8 +1134,11 @@ since [`d4c18a90a`][prior]. Restore is pushed on
    analytic arc length and stays uncredited. On that head,
    `getDirection1` and `getDirection2` still return `0`. Head
    `15acd7649d39e1c55acd7ba5714e031133801cae` publishes the curve
-   endpoint directions and stays uncredited. Tangent and area
-   still follow the display-chord container.
+   endpoint directions and stays uncredited. On that head,
+   `getTangentDirection` still returns the invalid entity default.
+   Head `b7c93ef7b0d8a89aa271b18602f1d383f5e4183c` publishes the
+   curve tangent and stays uncredited. `areaLineIntegral` still
+   follows the display-chord container.
    Spline-points cut, pair intersection and curved conic hits also
    remain open on `master`.
 
@@ -1639,7 +1687,8 @@ head. Spline versus a construction line is pushed on
 `181ddb6a66625beb7ff14033e21cc81c200c2f9b`, from that cubic
 nearest-point head. Official pull request #3508 is pushed on
 `cursor/offset-spline-polyline-ac86` at
-`15acd7649d39e1c55acd7ba5714e031133801cae`. The earlier length
+`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c`. The earlier direction
+head `15acd7649d39e1c55acd7ba5714e031133801cae`, the earlier length
 head `7d38d9c8d35e5602fa916cdf7c8e84a4e4d73a53`, the earlier
 middle-point head `b4ab09fd970429b7de1c9591ece2bc7917321e74`, the
 earlier
