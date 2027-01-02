@@ -556,6 +556,13 @@ QVector<RS_Vector> LC_Division::collectAllIntersectionsWithEntity(const RS_Entit
                     continue;
                 }
             }
+            if (e->rtti() == RS2::EntityHatch) {
+                // A patterned hatch is a container of boundary loops and fill
+                // lines. The fill lines are not the boundary.
+                sol = RS_Information::getIntersection(entity, e, true);
+                addPointsFromSolutionToList(sol, result);
+                continue;
+            }
             if (e->isContainer()) {
                 // additional handling for containers
                 const auto* ec = static_cast<const RS_EntityContainer*>(e);

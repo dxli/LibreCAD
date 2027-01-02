@@ -109,6 +109,12 @@ namespace {
                 return RS_Information::getIntersection(&trimEntity, spline, false);
             }
         }
+        if (limitEntity.rtti() == RS2::EntityHatch) {
+            // A patterned hatch is a container, but its fill lines are not the
+            // boundary. Intersect the hatch itself so the shared child walk
+            // keeps the loops, including a boundary that is still a direct child.
+            return RS_Information::getIntersection(&trimEntity, &limitEntity, false);
+        }
         if (limitEntity.isAtomic()) {
             // intersection(s) of the two entities:
             return RS_Information::getIntersection(&trimEntity, &limitEntity, false);

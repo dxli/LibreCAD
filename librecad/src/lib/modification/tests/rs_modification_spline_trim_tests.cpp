@@ -15,12 +15,15 @@
 #include "rs_arc.h"
 #include "rs_constructionline.h"
 #include "rs_entitycontainer.h"
+#include "lc_hatchtestsupport.h"
 #include "rs_hatch.h"
 #include "rs_information.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 #include "rs_modification.h"
+#include "rs_settings.h"
 #include "rs_spline.h"
+#include "rs_system.h"
 #include "lc_splinepoints.h"
 
 using Catch::Approx;
@@ -332,4 +335,69 @@ TEST_CASE("A spline meets a spline-points curve and a bounded arc on the curve",
         CHECK(directHatch.isPointOnEntity(hit, 1e-6));
         CHECK(hit.y == Approx(1.2).margin(1e-6));
     }
+}
+
+TEST_CASE("Trim and divide use a patterned hatch boundary and ignore fill lines",
+          "[rs_modification][trim][lc_division][spline-trim]") {
+    REQUIRE(lc::test::application() != nullptr);
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_SYSTEM->init("LibreCAD", "tests", "librecad", "librecad_tests");
+    lc::test::SourcePatterns patterns;
+
+    RS_Hatch patterned(nullptr, RS_HatchData(false, 1.0, 0.0, "ANSI31"));
+    auto* loop = new RS_EntityContainer(&patterned);
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1, 1.2}, RS_Vector{3, 1.2}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3, 1.2}, RS_Vector{3, 2.0}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3, 2.0}, RS_Vector{-1, 2.0}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1, 2.0}, RS_Vector{-1, 1.2}));
+    patterned.addEntity(loop);
+    patterned.update();
+    REQUIRE(patterned.isContainer());
+    bool hasFill = false;
+    for (RS_Entity* child : patterned) {
+        hasFill = hasFill || (child != nullptr && !child->isContainer());
+    }
+    REQUIRE(hasFill);
+
+    RS_Spline cubic = cubicSpline();
+    const RS_VectorSolutions boundaryHits = RS_Information::getIntersection(&cubic, &patterned, true);
+    REQUIRE(boundaryHits.size() == 2);
+    RS_EntityContainer drawing;
+    drawing.addEntity(patterned.clone());
+    LC_Division division{&drawing};
+    const QVector<RS_Vector> divided = division.collectAllIntersectionsWithEntity(&cubic);
+    REQUIRE(divided.size() == static_cast<int>(boundaryHits.size()));
+    for (const RS_Vector& hit : divided) {
+        CHECK(cubic.isPointOnEntity(hit, 1e-6));
+        CHECK(hit.y == Approx(1.2).margin(1e-6));
+    }
+
+    LC_SplinePointsData pointsData{false, false};
+    pointsData.useControlPoints = true;
+    pointsData.controlPoints = {{-1, 1.2}, {3, 1.2}};
+    LC_SplinePoints points(nullptr, pointsData);
+    points.update();
+    const RS_VectorSolutions pointHits = RS_Information::getIntersection(&points, &patterned, true);
+    REQUIRE(pointHits.size() == 2);
+    const QVector<RS_Vector> pointDivided = division.collectAllIntersectionsWithEntity(&points);
+    REQUIRE(pointDivided.size() == static_cast<int>(pointHits.size()));
+    for (const RS_Vector& hit : pointDivided) {
+        CHECK(points.isPointOnEntity(hit, 1e-6));
+        CHECK(hit.y == Approx(1.2).margin(1e-6));
+    }
+
+    RS_Line line{nullptr, RS_Vector{-2.0, 1.6}, RS_Vector{4.0, 1.6}};
+    const RS_VectorSolutions lineHits = RS_Information::getIntersection(&line, &patterned, true);
+    REQUIRE(lineHits.size() == 2);
+    LC_DocumentModificationBatch ctx;
+    const LC_TrimResult trimmed = RS_Modification::trim(RS_Vector{3.5, 1.6}, &line,
+                                                        RS_Vector{2.0, 1.6}, &patterned,
+                                                        false, ctx);
+    REQUIRE(trimmed.trimmed1 != nullptr);
+    const RS_Vector start = trimmed.trimmed1->getStartpoint();
+    const RS_Vector end = trimmed.trimmed1->getEndpoint();
+    const RS_Vector cut = std::abs(end.x - 3.0) < std::abs(start.x - 3.0) ? end : start;
+    CHECK(cut.x == Approx(3.0).margin(1e-6));
+    CHECK(cut.y == Approx(1.6).margin(1e-6));
+    qDeleteAll(ctx.entitiesToAdd);
 }
