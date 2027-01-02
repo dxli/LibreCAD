@@ -40,6 +40,7 @@
 #include "rs_arc.h"
 #include "rs_ellipse.h"
 #include "rs_information.h"
+#include "rs_entitycontainer.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 #include "lc_curvejet.h"
@@ -1313,6 +1314,19 @@ TEST_CASE("A quadratic spline-points hit stays on the curve",
     for (const RS_Vector& hit : polylineHits) {
         CHECK(peak.isPointOnEntity(hit, 1e-7));
         CHECK(polyline.isPointOnEntity(hit, 1e-7));
+        CHECK(hit.y == Approx(0.5).margin(1e-9));
+    }
+
+    RS_EntityContainer container;
+    container.addEntity(new RS_Line(&container, RS_Vector{-1.0, 0.5}, RS_Vector{3.0, 0.5}));
+    const auto containerHits = RS_Information::getIntersection(&peak, &container, true);
+    const auto containerReversed = RS_Information::getIntersection(&container, &peak, true);
+    REQUIRE(containerHits.size() == 2);
+    REQUIRE(containerReversed.size() == 2);
+    REQUIRE(LC_SplinePoints::getIntersection(&peak, &container).size() == 2);
+    for (const RS_Vector& hit : containerHits) {
+        CHECK(peak.isPointOnEntity(hit, 1e-7));
+        CHECK(container.isPointOnEntity(hit, 1e-7));
         CHECK(hit.y == Approx(0.5).margin(1e-9));
     }
 }

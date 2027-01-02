@@ -459,12 +459,14 @@ RS_VectorSolutions RS_Information::getIntersection(const RS_Entity* entity1, con
         }
     }
 
-    // A polyline is a container. Its quadratic does not describe the children,
-    // and the spline solvers do not walk that container themselves.
-    if (e1Type == RS2::EntityPolyline || e2Type == RS2::EntityPolyline) {
-        const RS_Entity* polyline = e1Type == RS2::EntityPolyline ? entity1 : entity2;
-        const RS_Entity* other = polyline == entity1 ? entity2 : entity1;
-        const auto* container = static_cast<const RS_EntityContainer*>(polyline);
+    // A polyline or a plain container does not describe its children through a
+    // quadratic, and the spline solvers do not walk that container themselves.
+    const bool e1WalksChildren = e1Type == RS2::EntityPolyline || e1Type == RS2::EntityContainer;
+    const bool e2WalksChildren = e2Type == RS2::EntityPolyline || e2Type == RS2::EntityContainer;
+    if (e1WalksChildren || e2WalksChildren) {
+        const RS_Entity* walked = e1WalksChildren ? entity1 : entity2;
+        const RS_Entity* other = walked == entity1 ? entity2 : entity1;
+        const auto* container = static_cast<const RS_EntityContainer*>(walked);
         for (const RS_Entity* child : lc::LC_ContainerTraverser{*container, RS2::ResolveAll}.entities()) {
             if (child == nullptr || child == other) {
                 continue;

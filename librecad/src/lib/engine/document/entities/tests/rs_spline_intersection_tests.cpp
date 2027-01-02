@@ -17,6 +17,7 @@
 #include "rs_constructionline.h"
 #include "rs_ellipse.h"
 #include "rs_information.h"
+#include "rs_entitycontainer.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 #include "rs_spline.h"
@@ -310,6 +311,40 @@ TEST_CASE("A spline intersects a polyline container on the child curve",
     requirePublished(cubic, exterior, {}, 1e-6);
 
     const RS_Polyline empty(nullptr);
+    CHECK_FALSE(cubic.usesCurveIntersection(&empty));
+    CHECK(RS_Information::getIntersection(&cubic, &empty, true).empty());
+}
+
+TEST_CASE("A spline intersects a plain entity container on the child curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    const RS_Vector first(0.37390096630005892, 1.2);
+    const RS_Vector second(1.626099033699941, 1.2);
+
+    RS_Line child(RS_Vector{-1, 1.2}, RS_Vector{3, 1.2});
+    requirePublished(cubic, child, {first, second}, 1e-6);
+
+    RS_EntityContainer container;
+    RS_Line* owned = static_cast<RS_Line*>(child.clone());
+    owned->setParent(&container);
+    container.addEntity(owned);
+    CHECK(container.rtti() == RS2::EntityContainer);
+    CHECK(cubic.usesCurveIntersection(&container));
+    requirePublished(cubic, container, {first, second}, 1e-6);
+
+    RS_EntityContainer nested;
+    auto* inner = new RS_EntityContainer();
+    inner->addEntity(static_cast<RS_Line*>(child.clone()));
+    nested.addEntity(inner);
+    requirePublished(cubic, nested, {first, second}, 1e-6);
+
+    RS_EntityContainer exterior;
+    RS_Line* exteriorLine = new RS_Line(&exterior, RS_Vector{-1, 1.6}, RS_Vector{3, 1.6});
+    exterior.addEntity(exteriorLine);
+    requirePublished(cubic, exterior, {}, 1e-6);
+
+    const RS_EntityContainer empty;
     CHECK_FALSE(cubic.usesCurveIntersection(&empty));
     CHECK(RS_Information::getIntersection(&cubic, &empty, true).empty());
 }

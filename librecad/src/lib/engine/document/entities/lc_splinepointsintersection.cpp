@@ -1358,12 +1358,13 @@ RS_VectorSolutions LC_SplinePoints::getIntersection(const RS_Entity* e1, const R
             // the curve. Use the spline solver, which already intersects the
             // spline-points segments.
             return static_cast<const RS_Spline*>(e2)->getIntersection(spline);
-        case RS2::EntityPolyline: {
-            // A polyline is a container. Intersect each child and keep the
-            // distinct hits.
+        case RS2::EntityPolyline:
+        case RS2::EntityContainer: {
+            // A polyline or a plain container does not describe its children
+            // through a quadratic. Intersect each child and keep the distinct hits.
             RS_VectorSolutions hits;
-            const auto* polyline = static_cast<const RS_EntityContainer*>(e2);
-            for (const RS_Entity* child : *polyline) {
+            const auto* container = static_cast<const RS_EntityContainer*>(e2);
+            for (const RS_Entity* child : *container) {
                 if (child == nullptr) {
                     continue;
                 }
