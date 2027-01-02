@@ -750,3 +750,72 @@ TEST_CASE("A spline length follows the curve",
     REQUIRE(offset);
     CHECK(offset->getLength() == Approx(length).margin(1e-9));
 }
+
+namespace {
+double angleGap(const double left, const double right) {
+    double gap = std::fmod(left - right, 2.0 * M_PI);
+    if (gap > M_PI) {
+        gap -= 2.0 * M_PI;
+    }
+    if (gap < -M_PI) {
+        gap += 2.0 * M_PI;
+    }
+    return std::abs(gap);
+}
+}
+
+TEST_CASE("A spline endpoint direction follows the curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    REQUIRE(cubic.count() > 0);
+    const RS_Entity* first = cubic.entityAt(0);
+    const RS_Entity* last = cubic.entityAt(cubic.count() - 1);
+    REQUIRE(first != nullptr);
+    REQUIRE(last != nullptr);
+    const RS_Vector start = cubic.getPointAt(0.0);
+    const RS_Vector nearStart = cubic.getPointAt(1e-6);
+    const RS_Vector end = cubic.getPointAt(1.0);
+    const RS_Vector nearEnd = cubic.getPointAt(1.0 - 1e-6);
+    CHECK(angleGap(cubic.getDirection1(), 0.0) > 1e-3);
+    CHECK(angleGap(cubic.getDirection1(), start.angleTo(nearStart)) <= 1e-4);
+    CHECK(angleGap(cubic.getDirection2(), end.angleTo(nearEnd)) <= 1e-4);
+    CHECK(angleGap(cubic.getDirection1(), first->getDirection1()) > 1e-3);
+    CHECK(angleGap(cubic.getDirection2(), last->getDirection2()) > 1e-3);
+
+    RS_Spline bent = makeSpline(3, {{0, 0}, {2, 0}, {2, 2}, {0, 2}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    bent.update();
+    REQUIRE(bent.count() > 0);
+    const RS_Entity* bentFirst = bent.entityAt(0);
+    REQUIRE(bentFirst != nullptr);
+    CHECK(angleGap(bent.getDirection1(), bent.getPointAt(0.0).angleTo(bent.getPointAt(1e-6))) <= 1e-4);
+    CHECK(angleGap(bent.getDirection2(), bent.getPointAt(1.0).angleTo(bent.getPointAt(1.0 - 1e-6))) <= 1e-4);
+    CHECK(angleGap(bent.getDirection1(), bentFirst->getDirection1()) > 1e-3);
+
+    RS_Spline cache(nullptr, cubic.getData());
+    cache.update();
+    const auto captured = LC_OffsetSourceGeometry::capture(cubic);
+    REQUIRE(captured.has_value());
+    const auto offset = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(offset);
+    CHECK(angleGap(offset->getDirection1(), cubic.getDirection1()) <= 1e-9);
+    CHECK(angleGap(offset->getDirection2(), cubic.getDirection2()) <= 1e-9);
+
+    RS_Spline closed(nullptr, RS_SplineData(3, false));
+    for (const RS_Vector& point : {RS_Vector{0, 0}, RS_Vector{40, -10}, RS_Vector{60, 30},
+                                   RS_Vector{20, 50}, RS_Vector{-15, 25}}) {
+        closed.addControlPoint(point);
+    }
+    closed.setClosed(true);
+    closed.update();
+    REQUIRE(closed.validate());
+    REQUIRE(closed.isClosed());
+    double t0 = 0.0;
+    double t1 = 0.0;
+    REQUIRE(closed.getParameterDomain(t0, t1));
+    const double step = (t1 - t0) * 1e-6;
+    CHECK(angleGap(closed.getDirection1(),
+                   closed.getPointAt(t0).angleTo(closed.getPointAt(t0 + step))) <= 1e-4);
+    CHECK(angleGap(closed.getDirection2(),
+                   closed.getPointAt(t1).angleTo(closed.getPointAt(t1 - step))) <= 1e-4);
+}

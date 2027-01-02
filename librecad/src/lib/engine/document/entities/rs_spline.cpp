@@ -1020,6 +1020,48 @@ double RS_Spline::getLength() const {
   return table.length.back();
 }
 
+namespace {
+double splineEndpointDirection(const RS_Spline &spline, const bool start) {
+  double t0 = 0.0;
+  double t1 = 0.0;
+  LC_CurveJet jet;
+  if (!spline.getParameterDomain(t0, t1) || !(t1 > t0)) {
+    return 0.0;
+  }
+  const double t = start ? t0 : t1;
+  const LC_CurveEvaluationSide side =
+      start ? LC_CurveEvaluationSide::Right : LC_CurveEvaluationSide::Left;
+  if (!spline.tryEvaluateJet(t, side, jet) || !jet.point.valid) {
+    return 0.0;
+  }
+  RS_Vector tangent = jet.first;
+  if (!start) {
+    tangent = RS_Vector(-jet.first.x, -jet.first.y, jet.first.z);
+  }
+  if (jet.first.valid && tangent.magnitude() > RS_TOLERANCE) {
+    return tangent.angle();
+  }
+  const double nearT = start ? t0 + (t1 - t0) * 1e-6 : t1 - (t1 - t0) * 1e-6;
+  const RS_Vector near = spline.getPointAt(nearT);
+  if (!near.valid) {
+    return 0.0;
+  }
+  // A vanishing derivative still has a direction toward a nearby curve point.
+  // Direction 2 is the reverse tangent, so the inward point is the right target.
+  return jet.point.angleTo(near);
+}
+} // namespace
+
+double RS_Spline::getDirection1() const {
+  // The display chords do not carry the curve tangent. Use the start derivative.
+  return splineEndpointDirection(*this, true);
+}
+
+double RS_Spline::getDirection2() const {
+  // Direction 2 is the reverse tangent at the end, matching a line.
+  return splineEndpointDirection(*this, false);
+}
+
 RS_Vector RS_Spline::doGetNearestMiddle(const RS_Vector &coord, double *dist, const int middlePoints) const {
   if (dist != nullptr) {
     *dist = RS_MAXDOUBLE;
