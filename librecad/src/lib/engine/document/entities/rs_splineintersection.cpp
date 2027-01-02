@@ -812,7 +812,8 @@ void nearestNewton(const RS_Spline& spline, const double u0, const double u1, co
 }
 
 bool nearestCurve(const RS_Spline& spline, const std::vector<Piece>& pieces,
-                  const RS_Vector& target, RS_Vector& point, double& distance) {
+                  const RS_Vector& target, RS_Vector& point, double& distance,
+                  double* parameter = nullptr) {
     double best = std::numeric_limits<double>::infinity();
     double bestU = 0;
     RS_Vector bestPoint(false);
@@ -846,6 +847,9 @@ bool nearestCurve(const RS_Spline& spline, const std::vector<Piece>& pieces,
     }
     point = bestPoint;
     distance = best;
+    if (parameter != nullptr) {
+        *parameter = bestU;
+    }
     return true;
 }
 
@@ -1235,4 +1239,50 @@ RS_Vector RS_Spline::doGetNearestPointOnEntity(const RS_Vector& coord, const boo
         *entity = const_cast<RS_Spline*>(this);
     }
     return point;
+}
+
+RS_Vector RS_Spline::getTangentDirection(const RS_Vector& point) const {
+    // The display chords are not the curve. A query that lands on a chord, or
+    // beside the analytic locus, still takes the derivative at the nearest
+    // curve parameter.
+    const RS_Vector invalid(false);
+    if (!point.valid) {
+        return invalid;
+    }
+    std::vector<Piece> pieces;
+    RS_Vector origin;
+    RS_Vector nearest(false);
+    double distance = RS_MAXDOUBLE;
+    double parameter = 0.0;
+    if (!extractPieces(*this, pieces, origin)
+        || !nearestCurve(*this, pieces, point, nearest, distance, &parameter)) {
+        return invalid;
+    }
+    double t0 = 0.0;
+    double t1 = 0.0;
+    if (!getParameterDomain(t0, t1) || !(t1 > t0)) {
+        return invalid;
+    }
+    const LC_CurveEvaluationSide side =
+        parameter <= t0 ? LC_CurveEvaluationSide::Right
+        : parameter >= t1 ? LC_CurveEvaluationSide::Left
+        : LC_CurveEvaluationSide::Interior;
+    LC_CurveJet jet;
+    if (!tryEvaluateJet(parameter, side, jet) || !jet.point.valid) {
+        if (!tryEvaluateJet(parameter, LC_CurveEvaluationSide::Right, jet)
+            && !tryEvaluateJet(parameter, LC_CurveEvaluationSide::Left, jet)) {
+            return invalid;
+        }
+    }
+    if (jet.first.valid && jet.first.magnitude() > RS_TOLERANCE) {
+        return jet.first;
+    }
+    const double step = (t1 - t0) * 1e-6;
+    const double nearParameter = parameter + step <= t1 ? parameter + step : parameter - step;
+    const RS_Vector nearPoint = getPointAt(nearParameter);
+    if (!jet.point.valid || !nearPoint.valid || jet.point.distanceTo(nearPoint) <= RS_TOLERANCE) {
+        return invalid;
+    }
+    // A vanishing derivative still has a direction toward a nearby curve point.
+    return nearPoint - jet.point;
 }

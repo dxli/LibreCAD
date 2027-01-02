@@ -258,6 +258,8 @@ public:
   double getDirection1() const override;
   /** Reverse tangent angle at the end of the curve. */
   double getDirection2() const override;
+  /** Curve tangent at the point nearest the query. Invalid if the curve cannot be evaluated. */
+  RS_Vector getTangentDirection(const RS_Vector& point) const override;
 
 
 

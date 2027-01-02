@@ -819,3 +819,48 @@ TEST_CASE("A spline endpoint direction follows the curve",
     CHECK(angleGap(closed.getDirection2(),
                    closed.getPointAt(t1).angleTo(closed.getPointAt(t1 - step))) <= 1e-4);
 }
+
+TEST_CASE("A spline tangent follows the curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    REQUIRE(cubic.count() > 0);
+    const RS_Entity* first = cubic.entityAt(0);
+    REQUIRE(first != nullptr);
+
+    const RS_Vector start = cubic.getPointAt(0.0);
+    const RS_Vector middle = cubic.getPointAt(0.5);
+    const RS_Vector end = cubic.getPointAt(1.0);
+    const RS_Vector startTangent = cubic.getTangentDirection(start);
+    const RS_Vector middleTangent = cubic.getTangentDirection(middle);
+    const RS_Vector endTangent = cubic.getTangentDirection(end);
+    REQUIRE(startTangent.valid);
+    REQUIRE(middleTangent.valid);
+    REQUIRE(endTangent.valid);
+    CHECK(angleGap(startTangent.angle(), start.angleTo(cubic.getPointAt(1e-6))) <= 1e-4);
+    CHECK(angleGap(middleTangent.angle(), cubic.getPointAt(0.5 - 1e-6).angleTo(cubic.getPointAt(0.5 + 1e-6))) <= 1e-4);
+    CHECK(angleGap(endTangent.angle(), cubic.getPointAt(1.0 - 1e-6).angleTo(end)) <= 1e-4);
+    CHECK(angleGap(middleTangent.angle(), first->getTangentDirection(middle).angle()) > 1e-3);
+
+    const RS_Vector offCurve(0.37390096630005892, 1.25);
+    const RS_Vector nearest = cubic.getNearestPointOnEntity(offCurve, true);
+    REQUIRE(nearest.valid);
+    const RS_Vector offTangent = cubic.getTangentDirection(offCurve);
+    REQUIRE(offTangent.valid);
+    // A query beside the curve uses the tangent at the nearest curve point.
+    CHECK(offTangent.angle() == Approx(cubic.getTangentDirection(nearest).angle()).margin(1e-9));
+
+    RS_Spline cache(nullptr, cubic.getData());
+    cache.update();
+    const auto captured = LC_OffsetSourceGeometry::capture(cubic);
+    REQUIRE(captured.has_value());
+    const auto offset = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(offset);
+    const RS_Vector offsetMiddle = offset->getPointAt(0.5);
+    const RS_Vector offsetTangent = offset->getTangentDirection(offsetMiddle);
+    REQUIRE(offsetTangent.valid);
+    CHECK(angleGap(offsetTangent.angle(),
+                   offset->getPointAt(0.5 - 1e-6).angleTo(offset->getPointAt(0.5 + 1e-6))) <= 1e-4);
+
+    CHECK_FALSE(cubic.getTangentDirection(RS_Vector(false)).valid);
+}
