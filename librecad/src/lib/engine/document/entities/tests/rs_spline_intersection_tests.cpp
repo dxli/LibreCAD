@@ -687,3 +687,30 @@ TEST_CASE("A spline nearest point stays on the curve",
     CHECK(drawing.getDistanceToPoint(query) == Approx(distance).margin(1e-9));
     CHECK(drawing.getNearestPointOnEntity(query, true).distanceTo(nearest) <= 1e-6);
 }
+
+TEST_CASE("A spline middle point stays on the curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    const RS_Vector middle = cubic.getMiddlePoint();
+    REQUIRE(middle.valid);
+    CHECK(middle.distanceTo(RS_Vector(1.0, 1.5)) <= 1e-6);
+    CHECK(cubic.isPointOnEntity(middle, 1e-6));
+    CHECK(cubic.getDistanceToPoint(middle) <= 1e-6);
+    double distance = RS_MAXDOUBLE;
+    const RS_Vector nearestMiddle = cubic.getNearestMiddle(middle, &distance, 1);
+    REQUIRE(nearestMiddle.valid);
+    CHECK(nearestMiddle.distanceTo(middle) <= 1e-6);
+    CHECK(distance <= 1e-6);
+
+    RS_Spline cache(nullptr, cubic.getData());
+    cache.update();
+    const auto captured = LC_OffsetSourceGeometry::capture(cubic);
+    REQUIRE(captured.has_value());
+    const auto offset = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(offset);
+    const RS_Vector offsetMiddle = offset->getMiddlePoint();
+    REQUIRE(offsetMiddle.valid);
+    CHECK(offset->isPointOnEntity(offsetMiddle, 1e-4));
+    CHECK(offset->getDistanceToPoint(offsetMiddle) <= 1e-4);
+}

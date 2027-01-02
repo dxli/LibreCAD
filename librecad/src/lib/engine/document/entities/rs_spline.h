@@ -250,6 +250,8 @@ public:
 
   /** Get end point: the curve at the end of its domain; invalid if closed */
   RS_Vector getEndpoint() const override;
+  /** Arc-length midpoint of the curve. Invalid when the curve cannot be evaluated. */
+  RS_Vector getMiddlePoint() const override;
 
 
 

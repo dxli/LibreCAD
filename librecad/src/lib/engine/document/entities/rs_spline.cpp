@@ -1001,6 +1001,16 @@ const RS_Spline::ArcLengthTable &RS_Spline::arcLengthTable() const {
   return m_arcLength;
 }
 
+RS_Vector RS_Spline::getMiddlePoint() const {
+  // The display chords are not the curve. The midpoint is the point halfway
+  // along the analytic arc length, including a closed curve.
+  const ArcLengthTable &table = arcLengthTable();
+  if (table.t.size() < 2 || !(table.length.back() > 0.0)) {
+    return RS_Vector(false);
+  }
+  return getPointAt(parameterAtLength(*this, table, table.length.back() * 0.5));
+}
+
 RS_Vector RS_Spline::doGetNearestMiddle(const RS_Vector &coord, double *dist, const int middlePoints) const {
   if (dist != nullptr) {
     *dist = RS_MAXDOUBLE;
