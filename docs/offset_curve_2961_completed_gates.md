@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`af9f2bbdc640cead65ace757b27a9a96ecc51974`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 15 commits, 22 files,
-+2893/-41. GitHub shows no reviews on that pull request. The title is
+`c4c697e14aaec5aa68e2e5c7338a70e68704eb04`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 16 commits, 22 files,
++2983/-41. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -696,22 +696,33 @@ cache. `VerifyDwgDxfFast` and `BuildMacOS` succeeded on that head.
 On that head an insert whose child line crosses the cubic still
 published 0 hits. Head
 `af9f2bbdc640cead65ace757b27a9a96ecc51974` walks insert children and
-publishes those hits. A focused Release build of the current head
+publishes those hits. A focused Release build of that head
 passed the insert intersection case (1 case, 57 assertions),
 `[spline-intersect]` (12 cases, 784 assertions), `[spline-trim]`
 (5 cases, 113 assertions), the current generalized offset grips case
-and `[lc-offsetcurve][native]` (33 cases, 5139 assertions). Check
-runs were rechecked at 11:27 AM ET. `Headless (ON)`,
-`Headless (OFF)`, `Check the workflows`, `DetectMsixChanges`,
-`build_with_pixi (ubuntu-latest)` and
-`build_with_pixi (ubuntu-24.04-arm)` had succeeded.
-`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs, `BuildMacOS`,
-the remaining pixi builds and `Analyze` were still running. None
-had failed. The two `VerifyDwgDxfWindows` jobs on
+and `[lc-offsetcurve][native]` (33 cases, 5139 assertions). On that
+head a current offset curve of the cubic still published 0 hits
+against the `y=1.2` line. Head
+`c4c697e14aaec5aa68e2e5c7338a70e68704eb04` intersects that offset
+on the spline cache. A focused Release build of the new head
+passed the offset-curve intersection case (1 case, 58 assertions),
+`[spline-intersect]` (13 cases, 842 assertions), `[spline-trim]`
+(5 cases, 130 assertions), `[lc_division]` (13 cases, 174
+assertions), the current generalized offset grips case (1 case, 28
+assertions), `[lc-offsetcurve][native]` (33 cases, 5139
+assertions) and `[LC_SplinePoints]` (62 cases, 5465 assertions).
+Rechecked at 11:48 AM ET, `Headless (ON)`, `Headless (OFF)`,
+`Check the workflows` and `DetectMsixChanges` had succeeded on
+the new head. `BuildMacOS`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs, `Analyze` and the pixi builds were
+still running. None had failed. The unfinished checks on
+`af9f2bbdc640cead65ace757b27a9a96ecc51974` were cancelled after
+the new push. The two `VerifyDwgDxfWindows` jobs on
 `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` were cancelled after the
-new push. A current spline offset still refuses a vertex edit and
+insert push. A current spline offset still refuses a vertex edit and
 the other control-net edits, and a later Mirror keeps
-`LC_OffsetCurve`. Current master already passed the ellipse Offset
+`LC_OffsetCurve`. Native fit-point edits on that cache still
+succeed. Current master already passed the ellipse Offset
 two-click and mouse-move preview tests. The pull request was not
 merged. Local `offset` remains uncredited and unpushed.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)

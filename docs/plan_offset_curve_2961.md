@@ -438,17 +438,15 @@ Still running were `BuildMacOS`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `build_with_pixi (macos-latest)`,
 `build_with_pixi (macos-15-intel)` and
 `build_with_pixi (windows-latest)`. None had failed. After the
-later push, `BuildMacOS`, `VerifyDwgDxfFast`, both
-`VerifyDwgDxfWindows` jobs and `UpdateAssets` on that previous
-head were cancelled. The three remaining pixi builds on that head
-were still running, and none of those previous-head checks had
-failed. Rechecked at 11:38 AM ET on the new head, GitHub had
-listed 22 checks. `Check the workflows` and `DetectMsixChanges`
-had succeeded. Eight jobs were skipped. Still running were
-`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
-jobs, `Headless (ON)`, `Headless (OFF)`, `Analyze (cpp, none)`
-and the five pixi builds. None had failed. `CodeQL` had not yet
-appeared. The title and body could not be
+later push, those still-running jobs and `UpdateAssets` on that
+previous head were cancelled. None of the previous-head checks
+had failed. Rechecked at 11:48 AM ET on the new head,
+`Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
+`DetectMsixChanges` had succeeded. Eight jobs were skipped.
+Still running were `BuildMacOS`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)` and the five
+pixi builds. None had failed. `CodeQL` had not yet appeared.
+The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
 implementation stays uncredited. Local `offset` is not pushed.
