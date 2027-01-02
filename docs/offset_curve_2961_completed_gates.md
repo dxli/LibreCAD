@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`1e74170363eaa30f239567b75b8b4e8bc5e2a040`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 18 commits, 24 files,
-+3138/-41. GitHub shows no reviews on that pull request. The title is
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 19 commits, 26 files,
++3355/-57. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -716,12 +716,18 @@ the cubic still published 0 hits with the on-entity filter. Head
 `23f825b538ed2ba4b98b1dd4643aec8eead913a6` keeps those hits on the
 child curve. Head `1e74170363eaa30f239567b75b8b4e8bc5e2a040` walks
 the drawing and the block and keeps those hits on the child curve.
-Snap and batch trim still publish the chord crossings. Rechecked at
-12:09 PM ET, `Headless (ON)`, `Headless (OFF)`,
-`Check the workflows` and `DetectMsixChanges` had succeeded on
-the live head. `BuildMacOS`, `VerifyDwgDxfFast`, both
-`VerifyDwgDxfWindows` jobs, `Analyze` and the pixi builds were
-still running. None had failed. `CodeQL` had not yet appeared.
+On that head, snap and batch trim still publish the chord crossings.
+Head `ac995addc1d85051bd85b0c99ffa36ca7b211be8` is pushed to keep
+those snap and batch-trim hits on the spline cache. This recheck
+did not re-run that characterization. Rechecked at 12:09 PM ET,
+`Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
+`DetectMsixChanges` had succeeded on `1e741703`. After the later
+push, both `VerifyDwgDxfWindows` jobs on that head were cancelled.
+`CodeQL` finished as neutral. Other unfinished jobs on that head
+were still running immediately after the push. None had failed.
+On the live head, 8 checks had reported: `Security scan` was
+skipped, Headless and the workflow check were running, and the
+DWG/DXF and Analyze jobs were queued. None had failed.
 The unfinished checks on
 `c4c697e14aaec5aa68e2e5c7338a70e68704eb04` were cancelled after the
 later push. `CodeQL` on that head finished as neutral. The

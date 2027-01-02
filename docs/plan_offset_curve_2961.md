@@ -62,7 +62,7 @@ Follow-up review heads live on the pushed
 and the named issue fixes are kept on the local branch `offset`.
 That branch is not pushed. Official pull request #3508 uses
 `cursor/offset-spline-polyline-ac86` at
-`1e74170363eaa30f239567b75b8b4e8bc5e2a040`. Remote `dli` has no
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8`. Remote `dli` has no
 `refs/heads/offset`. Those review branches stay
 uncredited until this plan's own closure evidence exists. A coordinator
 check of a pushed head is not that evidence. Final build qualification,
@@ -95,7 +95,7 @@ on `master`. Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 | `cursor/offset-spline-parabola-ac86` | `3ebda00c97beeb65fc06713bfc253cec084813c9` | based on `dca87bb71` | Spline versus finite parabolas and hyperbolas pushed; uncredited |
 | `cursor/offset-cubic-nearest-ac86` | `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` | based on `3ebda00c9` | Cubic nearest-point root pushed; uncredited |
 | `cursor/offset-spline-construction-ac86` | `181ddb6a66625beb7ff14033e21cc81c200c2f9b` | based on `3a8067cf8` | Spline versus construction line pushed; uncredited |
-| `cursor/offset-spline-polyline-ac86` | `1e74170363eaa30f239567b75b8b4e8bc5e2a040` | official #3508 head; parent `23f825b53` | Drawing and block spline-cache hits pushed; #3501 refusal still holds; uncredited |
+| `cursor/offset-spline-polyline-ac86` | `ac995addc1d85051bd85b0c99ffa36ca7b211be8` | official #3508 head; parent `1e741703` | Snap and batch-trim spline-cache hits pushed; characterization not rechecked on this head; uncredited |
 | `cursor/offset-spline-container-ac86` | `1862dd1987ed167999757a594a4ef1cee093c241` | based on `27c39f7c0` | Curve versus plain container pushed; uncredited |
 | `cursor/offset-spline-hatch-ac86` | `18871f3727684ba5debdf30ef01e5682fe398f37` | based on `1862dd198` | Curve versus hatch boundary pushed; uncredited |
 
@@ -268,7 +268,10 @@ published 0 hits for those drawing and block pairs, trim cut at the
 same chord crossing, and divide published the two chord crossings.
 Head `1e74170363eaa30f239567b75b8b4e8bc5e2a040` walks the drawing
 and the block and keeps those hits on the child curve. Snap and
-batch trim still publish the chord crossings. The pull request was
+batch trim still publish the chord crossings on that head. Head
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8` is pushed to keep those
+snap and batch-trim hits on the spline cache. This recheck did not
+re-run that characterization. The pull request was
 not merged. This record stays uncredited.
 Fit intent A1.b/c and
 E1, D0, packaged interaction, AutoCAD, U3, F2 and F3 remain open.
@@ -450,9 +453,9 @@ That focused pass does not credit the combined head.
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD. GitHub reports head
 `dxli:cursor/offset-spline-polyline-ac86` at
-`1e74170363eaa30f239567b75b8b4e8bc5e2a040`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 18 commits, 24 files,
-+3138/-41, title `Cursor/offset spline polyline ac86`, body
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 19 commits, 26 files,
++3355/-57, title `Cursor/offset spline polyline ac86`, body
 `topology of polyline offset curves`, `mergeable` true,
 `mergeable_state` blocked, and no reviews. Head
 `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` passed
@@ -526,6 +529,17 @@ checks were `Headless (ON)`, `Headless (OFF)`,
 `BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
 jobs, `Analyze (cpp, none)` and the five pixi builds. None had
 failed. `CodeQL` had not yet appeared.
+After the later push, both `VerifyDwgDxfWindows` jobs on
+`1e741703` were cancelled. `CodeQL` on that head finished as
+neutral. `BuildMacOS`, `VerifyDwgDxfFast`, `Analyze` and the pixi
+builds on that head were still running immediately after the push.
+None of those previous-head checks had failed. Rechecked on
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8`, 8 checks had reported:
+`Security scan` was skipped, `Headless (ON)`, `Headless (OFF)`
+and `Check the workflows` were running, and `Analyze`,
+`VerifyDwgDxfFast` and both `VerifyDwgDxfWindows` jobs were
+queued. None had failed. `BuildMacOS`, the pixi builds and
+`CodeQL` had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
@@ -630,7 +644,7 @@ defect in Restore, Through or cut. Pair and conic cannot both merge
 onto `master` without a conflict. Intersect and trim overlap, and trim
 already contains the intersection solver plus trim and divide. Official
 pull request #3508 is open at
-`1e74170363eaa30f239567b75b8b4e8bc5e2a040`. GitHub shows no reviews on
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8`. GitHub shows no reviews on
 it. The pull request was not merged and is not ready to squash-merge.
 
 Merge policy: squash-merge only an official LibreCAD/LibreCAD pull
@@ -732,9 +746,11 @@ scaled witnesses where the operation or changed code makes them meaningful.
 ### Open Offset issues after the post-#3193 merges
 
 Official pull request #3508 at
-`1e74170363eaa30f239567b75b8b4e8bc5e2a040` now carries the #3501
+`1e74170363eaa30f239567b75b8b4e8bc5e2a040` carried the #3501
 control-net refusal. Native tests that rebuild fit points on an
-adopted offset cache still succeed. Current master already carries the #3502 ellipse
+adopted offset cache still succeeded on that head. The later head
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8` was not rechecked for
+that refusal in this snapshot. Current master already carries the #3502 ellipse
 Offset behavior, and this pull request includes that master behavior.
 Both GitHub issues stay open. Local `offset` is not pushed.
 
@@ -833,8 +849,11 @@ since [`d4c18a90a`][prior]. Restore is pushed on
    block whose child is the cubic or the offset still publishes 0
    line hits, and trim against the drawing cuts the chord. Head
    `1e74170363eaa30f239567b75b8b4e8bc5e2a040` publishes those
-   drawing and block hits and stays uncredited. Snap nearest
-   intersection and batch trim still publish the chord crossings.
+   drawing and block hits and stays uncredited. On that head, snap
+   nearest intersection and batch trim still publish the chord
+   crossings. Head `ac995addc1d85051bd85b0c99ffa36ca7b211be8` is
+   pushed to keep those hits on the spline cache and stays
+   uncredited until that characterization is rechecked.
    Spline-points cut, pair intersection and curved conic hits also
    remain open on `master`.
 
@@ -1383,7 +1402,8 @@ head. Spline versus a construction line is pushed on
 `181ddb6a66625beb7ff14033e21cc81c200c2f9b`, from that cubic
 nearest-point head. Official pull request #3508 is pushed on
 `cursor/offset-spline-polyline-ac86` at
-`1e74170363eaa30f239567b75b8b4e8bc5e2a040`. The earlier container
+`ac995addc1d85051bd85b0c99ffa36ca7b211be8`. The earlier drawing
+head `1e74170363eaa30f239567b75b8b4e8bc5e2a040`, the earlier container
 head `23f825b538ed2ba4b98b1dd4643aec8eead913a6`, the earlier offset-curve
 head `c4c697e14aaec5aa68e2e5c7338a70e68704eb04`, the earlier insert head
 `af9f2bbdc640cead65ace757b27a9a96ecc51974` and the earlier polyline head
