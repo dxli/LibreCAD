@@ -803,8 +803,15 @@ failed. `CodeQL` had not yet appeared. Rechecked at 2:12 PM ET,
 running. `build_with_pixi (windows-latest)` had also succeeded.
 Still running were `BuildMacOS`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `Analyze`, and the two macOS pixi
-builds. None had failed. `CodeQL` had not yet appeared. On the
-previous head `15acd7649`, the unfinished
+builds. None had failed. `CodeQL` had not yet appeared.
+Rechecked at 2:32 PM ET, 22 checks had reported: 8 success,
+8 skipped and 6 still running.
+`build_with_pixi (macos-latest)` had also succeeded. Still
+running were `BuildMacOS`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs, `Analyze` and
+`build_with_pixi (macos-15-intel)`. None had failed. `CodeQL`
+had not yet appeared. On the previous head `15acd7649`, the
+unfinished
 checks had been cancelled. `CodeQL` on that head finished as
 neutral. None of those previous-head checks had failed. On the
 previous head `b7c93ef7`, 24 checks had reported: 4 success,
