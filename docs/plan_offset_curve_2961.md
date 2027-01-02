@@ -518,6 +518,14 @@ running were `Headless (ON)`, `Headless (OFF)`, `BuildMacOS`,
 `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
 `Analyze (cpp, none)` and the five pixi builds. None had failed.
 `CodeQL` had not yet appeared.
+Rechecked at 12:09 PM ET on
+`1e74170363eaa30f239567b75b8b4e8bc5e2a040`, 22 checks had
+reported: 4 success, 8 skipped and 10 still running. The successful
+checks were `Headless (ON)`, `Headless (OFF)`,
+`Check the workflows` and `DetectMsixChanges`. Still running were
+`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze (cpp, none)` and the five pixi builds. None had
+failed. `CodeQL` had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining

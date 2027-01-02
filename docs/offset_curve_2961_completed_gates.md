@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`c4c697e14aaec5aa68e2e5c7338a70e68704eb04`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 16 commits, 22 files,
-+2983/-41. GitHub shows no reviews on that pull request. The title is
+`1e74170363eaa30f239567b75b8b4e8bc5e2a040`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 18 commits, 24 files,
++3138/-41. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -711,13 +711,23 @@ passed the offset-curve intersection case (1 case, 58 assertions),
 assertions), the current generalized offset grips case (1 case, 28
 assertions), `[lc-offsetcurve][native]` (33 cases, 5139
 assertions) and `[LC_SplinePoints]` (62 cases, 5465 assertions).
-Rechecked at 11:48 AM ET, `Headless (ON)`, `Headless (OFF)`,
+On that head a line against a container, hatch or insert that holds
+the cubic still published 0 hits with the on-entity filter. Head
+`23f825b538ed2ba4b98b1dd4643aec8eead913a6` keeps those hits on the
+child curve. Head `1e74170363eaa30f239567b75b8b4e8bc5e2a040` walks
+the drawing and the block and keeps those hits on the child curve.
+Snap and batch trim still publish the chord crossings. Rechecked at
+12:09 PM ET, `Headless (ON)`, `Headless (OFF)`,
 `Check the workflows` and `DetectMsixChanges` had succeeded on
-the new head. `BuildMacOS`, `VerifyDwgDxfFast`, both
+the live head. `BuildMacOS`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `Analyze` and the pixi builds were
-still running. None had failed. The unfinished checks on
+still running. None had failed. `CodeQL` had not yet appeared.
+The unfinished checks on
+`c4c697e14aaec5aa68e2e5c7338a70e68704eb04` were cancelled after the
+later push. `CodeQL` on that head finished as neutral. The
+unfinished checks on
 `af9f2bbdc640cead65ace757b27a9a96ecc51974` were cancelled after
-the new push. The two `VerifyDwgDxfWindows` jobs on
+the offset-curve push. The two `VerifyDwgDxfWindows` jobs on
 `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` were cancelled after the
 insert push. A current spline offset still refuses a vertex edit and
 the other control-net edits, and a later Mirror keeps
