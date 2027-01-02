@@ -15,6 +15,12 @@ inline bool walksIntersectionChildren(const RS2::EntityType type) {
         || type == RS2::EntityHatch || type == RS2::EntityInsert;
 }
 
+// An offset curve keeps its displayed locus in a spline cache. Its rtti is not
+// EntitySpline, so consumers have to name both types.
+inline bool isSplineCache(const RS2::EntityType type) {
+    return type == RS2::EntitySpline || type == RS2::EntityOffsetCurve;
+}
+
 inline bool hatchHasBoundaryLoop(const RS_EntityContainer& container) {
     for (const RS_Entity* child : container) {
         if (child != nullptr && child->isContainer()) {

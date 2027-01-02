@@ -548,7 +548,7 @@ QVector<RS_Vector> LC_Division::collectAllIntersectionsWithEntity(const RS_Entit
         // consider only visible entities
         if (e != nullptr && e->isVisible()) {
             // select containers / groups:
-            if (e->rtti() == RS2::EntitySpline) {
+            if (e->rtti() == RS2::EntitySpline || e->rtti() == RS2::EntityOffsetCurve) {
                 const auto* spline = static_cast<const RS_Spline*>(e);
                 if (spline->usesCurveIntersection(entity)) {
                     sol = RS_Information::getIntersection(entity, spline, true);

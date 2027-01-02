@@ -11,6 +11,8 @@
 #include <QtAlgorithms>
 
 #include "lc_division.h"
+#include "lc_offsetcurve.h"
+#include "lc_offsetsource.h"
 #include "lc_parabola.h"
 #include "rs_arc.h"
 #include "rs_constructionline.h"
@@ -362,6 +364,43 @@ TEST_CASE("A spline meets a spline-points curve and a bounded arc on the curve",
         CHECK(hit.y == Approx(1.2).margin(1e-6));
         CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
     }
+
+    RS_Spline cache = cubicSpline();
+    const auto captured = LC_OffsetSourceGeometry::capture(cache);
+    REQUIRE(captured);
+    auto native = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(native);
+    REQUIRE(native->rtti() == RS2::EntityOffsetCurve);
+    CHECK(cubic.usesCurveIntersection(native.get()));
+    const RS_Line offsetLine{nullptr, RS_Vector{-1.0, 1.2}, RS_Vector{3.0, 1.2}};
+    const RS_VectorSolutions offsetHits = RS_Information::getIntersection(&offsetLine, native.get(), true);
+    REQUIRE(offsetHits.size() == 2);
+    RS_EntityContainer offsetDrawing;
+    offsetDrawing.addEntity(native->clone());
+    LC_Division offsetDivision{&offsetDrawing};
+    const QVector<RS_Vector> offsetDivided = offsetDivision.collectAllIntersectionsWithEntity(&offsetLine);
+    REQUIRE(offsetDivided.size() == 2);
+    for (const RS_Vector& hit : offsetDivided) {
+        CHECK(cubic.isPointOnEntity(hit, 1e-6));
+        CHECK(native->isPointOnEntity(hit, 1e-6));
+        CHECK(hit.y == Approx(1.2).margin(1e-6));
+        CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
+    }
+
+    RS_Line trimLine{nullptr, RS_Vector{-1.0, 1.2}, RS_Vector{3.0, 1.2}};
+    LC_DocumentModificationBatch ctx;
+    const LC_TrimResult trimmed = RS_Modification::trim(RS_Vector{2.5, 1.2}, &trimLine,
+                                                        RS_Vector{1.0, 1.2}, native.get(),
+                                                        false, ctx);
+    REQUIRE(trimmed.trimmed1 != nullptr);
+    const RS_Vector end = trimmed.trimmed1->getEndpoint();
+    const RS_Vector start = trimmed.trimmed1->getStartpoint();
+    const RS_Vector cut = end.distanceTo(RS_Vector{1.626099033699941, 1.2})
+            < start.distanceTo(RS_Vector{1.626099033699941, 1.2})
+        ? end : start;
+    CHECK(cut.distanceTo(RS_Vector{1.626099033699941, 1.2}) <= 1e-6);
+    CHECK(std::abs(cut.x - 1.6251041666666666) > 5e-4);
+    qDeleteAll(ctx.entitiesToAdd);
 }
 
 TEST_CASE("Trim and divide use a patterned hatch boundary and ignore fill lines",

@@ -1084,6 +1084,7 @@ bool RS_Spline::usesCurveIntersection(const RS_Entity* other) const {
     case RS2::EntityEllipse:
         return true;
     case RS2::EntitySpline:
+    case RS2::EntityOffsetCurve:
         return static_cast<const RS_Spline*>(other)->validate();
     case RS2::EntitySplinePoints:
         return static_cast<const LC_SplinePoints*>(other)->getSegmentCount() > 0;
@@ -1123,6 +1124,8 @@ RS_VectorSolutions RS_Spline::getIntersection(const RS_Entity* other) const {
         intersectEllipse(*this, pieces, origin, *static_cast<const RS_Ellipse*>(other), hits);
         break;
     case RS2::EntitySpline:
+    case RS2::EntityOffsetCurve:
+        // An offset curve is a spline cache with a different rtti.
         intersectSpline(*this, *static_cast<const RS_Spline*>(other), hits);
         break;
     case RS2::EntitySplinePoints:

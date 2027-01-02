@@ -491,8 +491,8 @@ RS_VectorSolutions RS_Information::getIntersection(const RS_Entity* entity1, con
             }
         });
     }
-    else if (e1Type == RS2::EntitySpline || e2Type == RS2::EntitySpline) {
-        const RS_Entity* spline = e1Type == RS2::EntitySpline ? entity1 : entity2;
+    else if (lc::isSplineCache(e1Type) || lc::isSplineCache(e2Type)) {
+        const RS_Entity* spline = lc::isSplineCache(e1Type) ? entity1 : entity2;
         const RS_Entity* other = spline == entity1 ? entity2 : entity1;
         ret = static_cast<const RS_Spline*>(spline)->getIntersection(other);
     }

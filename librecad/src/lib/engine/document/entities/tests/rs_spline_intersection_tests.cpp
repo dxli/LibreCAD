@@ -10,6 +10,8 @@
 
 #include "lc_hatchtestsupport.h"
 #include "lc_hyperbola.h"
+#include "lc_offsetcurve.h"
+#include "lc_offsetsource.h"
 #include "lc_parabola.h"
 #include "lc_splinebuilders.h"
 #include "lc_splinepoints.h"
@@ -474,6 +476,44 @@ TEST_CASE("A spline intersects an insert on the child curve",
                                               RS_Vector{1, 1}, 0, 1, 1, RS_Vector{0, 0}));
     exterior.update();
     requirePublished(cubic, exterior, {}, 1e-6);
+}
+
+TEST_CASE("A curve intersects an offset curve on the spline cache",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    const RS_Vector first(0.37390096630005892, 1.2);
+    const RS_Vector second(1.626099033699941, 1.2);
+
+    const auto captured = LC_OffsetSourceGeometry::capture(cubic);
+    REQUIRE(captured);
+    RS_Spline cache = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cache.update();
+    auto native = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(native);
+    REQUIRE(native->rtti() == RS2::EntityOffsetCurve);
+    REQUIRE(native->validate());
+
+    const RS_Line crossing(RS_Vector{-1, 1.2}, RS_Vector{3, 1.2});
+    requirePublished(cubic, crossing, {first, second}, 1e-6);
+    CHECK(native->usesCurveIntersection(&crossing));
+    requirePublished(*native, crossing, {first, second}, 1e-6);
+    CHECK(cubic.usesCurveIntersection(native.get()));
+
+    LC_SplinePointsData chordData{false, false};
+    chordData.useControlPoints = true;
+    chordData.controlPoints = {{-1, 1.2}, {3, 1.2}};
+    LC_SplinePoints chord(nullptr, chordData);
+    chord.update();
+    const auto pointHits = distinctHits(LC_SplinePoints::getIntersection(&chord, native.get()));
+    const auto pointPublished = distinctHits(RS_Information::getIntersection(&chord, native.get(), true));
+    REQUIRE(pointHits.size() == 2);
+    REQUIRE(pointPublished.size() == 2);
+    CHECK(pointHits[0].distanceTo(first) <= 1e-6);
+    CHECK(pointHits[1].distanceTo(second) <= 1e-6);
+
+    const RS_Line exterior(RS_Vector{-1, 1.6}, RS_Vector{3, 1.6});
+    requirePublished(*native, exterior, {}, 1e-6);
 }
 
 TEST_CASE("A spline intersects a finite parabola or hyperbola on the span",

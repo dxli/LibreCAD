@@ -1355,9 +1355,10 @@ RS_VectorSolutions LC_SplinePoints::getIntersection(const RS_Entity* e1, const R
         case RS2::EntitySplinePoints:
             return {spline->getSplinePointsIntersect(static_cast<LC_SplinePoints*>(const_cast<RS_Entity*>(e2)))};
         case RS2::EntitySpline:
-            // An RS_Spline is a container, so getQuadratic() does not describe
-            // the curve. Use the spline solver, which already intersects the
-            // spline-points segments.
+        case RS2::EntityOffsetCurve:
+            // An RS_Spline or offset-curve cache is a container, so
+            // getQuadratic() does not describe the curve. Use the spline
+            // solver, which already intersects the spline-points segments.
             return static_cast<const RS_Spline*>(e2)->getIntersection(spline);
         case RS2::EntityPolyline:
         case RS2::EntityContainer:
