@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`ac995addc1d85051bd85b0c99ffa36ca7b211be8`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 19 commits, 26 files,
-+3355/-57. GitHub shows no reviews on that pull request. The title is
+`85e6366e799a45731123fde5fdcbac35b93e481d`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 20 commits, 27 files,
++3447/-58. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -720,14 +720,18 @@ On that head, snap and batch trim still publish the chord crossings.
 Head `ac995addc1d85051bd85b0c99ffa36ca7b211be8` publishes those
 snap and batch-trim hits on the spline cache. A recheck of
 `1e741703` and of `master` `a5c2fda86` still published the chord
-snap and batch-trim points. Rechecked at 12:17 PM ET,
-`Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
-`DetectMsixChanges` had succeeded on the live head.
-`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
-jobs, `Analyze` and the pixi builds were still running. None had
-failed. `CodeQL` had not yet appeared. The unfinished checks on
-`1e741703` were cancelled after the later push. `CodeQL` on that
-head finished as neutral.
+snap and batch-trim points. A recheck of `ac995addc` and of
+`master` still published the chord nearest point
+`(0.398151, 1.22509)`. Head
+`85e6366e799a45731123fde5fdcbac35b93e481d` keeps the nearest point
+and the distance on the curve. Rechecked at 12:36 PM ET, 14 checks
+had reported on that head: `Check the workflows` succeeded,
+`Security scan` was skipped, and 12 checks were still running.
+None had failed. `BuildMacOS` and `CodeQL` had not yet appeared.
+The unfinished DWG/DXF, Analyze and two pixi jobs on `ac995addc`
+were cancelled after the later push. `CodeQL` on that head
+finished as neutral. The four successful checks on `ac995addc`
+stayed successful.
 The unfinished checks on
 `c4c697e14aaec5aa68e2e5c7338a70e68704eb04` were cancelled after the
 later push. `CodeQL` on that head finished as neutral. The
