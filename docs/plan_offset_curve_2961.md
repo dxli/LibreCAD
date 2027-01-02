@@ -51,16 +51,18 @@ remains the last Offset product squash after #3193. After that squash,
 manifest validation only. The [merge record][receipt] still separates
 #3193's PR results from its squash. The [follow-up record][followups]
 lists the later product, packaging and test changes. Those merges do
-not close a remaining gate by themselves. No Offset implementation PR
-is open on LibreCAD/LibreCAD. Open issues
+not close a remaining gate by themselves. Official Offset pull request
+[#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
+LibreCAD/LibreCAD. Open issues
 [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) and
 [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) are recorded
 in [Open Offset issues](#open-offset-issues-after-the-post-3193-merges).
 Follow-up review heads live on the pushed
 `cursor/offset-*-4f9f` branches listed below. Remaining implementation
 and the named issue fixes are kept on the local branch `offset`.
-That branch is not pushed, and it is not opened as an official pull
-request while creation is blocked. Remote `dli` has no
+That branch is not pushed. Official pull request #3508 uses
+`cursor/offset-spline-polyline-ac86` at
+`27c39f7c0e44cb2c487182233eb44f201b13dcbf`. Remote `dli` has no
 `refs/heads/offset`. Those review branches stay
 uncredited until this plan's own closure evidence exists. A coordinator
 check of a pushed head is not that evidence. Final build qualification,
@@ -372,21 +374,41 @@ assertions, `[spline-intersect]` 11 cases and 648 assertions,
 116 assertions, and `[LC_SplinePoints]` 69 cases and 5753 assertions.
 That focused pass does not credit the combined head.
 
-**Readiness.** No official Offset implementation pull request is open.
-A retry of official pull-request creation against LibreCAD/LibreCAD
-through the supported path failed with
-`Git enterprise instance not found for hostname: github.com-3. Please set up the enterprise instance in Settings.`
-That path was not retried. This run is bound to host `github.com-3`,
-and a `github.com` pull-request URL is treated as a different
-repository. Official pull-request creation therefore stays blocked.
-The reviewable heads stay on `dxli/LibreCAD` until official pull
-requests can be opened against LibreCAD/LibreCAD. Remaining
-implementation and the named issue fixes stay on local `offset`,
-which is not pushed. The intended review split below is unchanged;
-those official pull requests do not exist. The open LibreCAD pull
-requests are unrelated; draft
-[#3289](https://github.com/LibreCAD/LibreCAD/pull/3289) mentions
-offsets and is a libdxfrw consumer change.
+**Readiness.** Official Offset pull request
+[#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
+LibreCAD/LibreCAD. GitHub reports head
+`dxli:cursor/offset-spline-polyline-ac86` at
+`27c39f7c0e44cb2c487182233eb44f201b13dcbf`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 10 commits from trim
+`07dfaf13` through polyline `27c39f7c`, 14 files, +2263/-36, title
+`Cursor/offset spline polyline ac86`, body `topology of polyline offset
+curves`, 24 completed checks with 15 success and 9 skipped,
+`mergeable_state` blocked, and no reviews. The other seven open
+LibreCAD pull requests are not Offset implementation pull requests.
+Draft [#3289](https://github.com/LibreCAD/LibreCAD/pull/3289) mentions
+offsets and is a libdxfrw consumer change. Remaining implementation
+and the named issue fixes stay on local `offset`, which is not pushed.
+
+A finished local review of head
+`27c39f7c0e44cb2c487182233eb44f201b13dcbf` is recorded here. GitHub
+shows no reviews on #3508, so this is that local review and not a
+GitHub review. The pull request is not ready to squash-merge. The
+stack is not coherent against master: the 10 commits mix trim through
+polyline, and the master diff is not only the polyline slice. On that
+head a one-segment polyline against cubic `{{0,0},{0,2},{2,2},{2,0}}`
+publishes the two child hits and divide returns 2. The same line in a
+plain container or a non-solid hatch still returns 0 for the container
+or hatch and for divide. Master returns 0 for the child line, the
+polyline, and the container against that cubic. Later pushed heads
+`1862dd19` on `cursor/offset-spline-container-ac86` and `18871f37` on
+`cursor/offset-spline-hatch-ac86` are not in pull request 3508. This
+plan update does not retest those later heads and does not credit them.
+Local `offset` remains uncredited and unpushed. Issues #3501 and #3502
+stay open. Totals stay 26/63 milestones and 7/21 gates. D stays 0/8.
+H stays 0/5.
+
+The intended review split below is unchanged. Pull request #3508 does
+not isolate one slice from that split.
 
 The intended official split, each targeting LibreCAD/LibreCAD, is:
 
@@ -405,15 +427,17 @@ The intended official split, each targeting LibreCAD/LibreCAD, is:
 Local review of the isolated slices found no blocking correctness
 defect in Restore, Through or cut. Pair and conic cannot both merge
 onto `master` without a conflict. Intersect and trim overlap, and trim
-already contains the intersection solver plus trim and divide. No
-official pull request exists, so no review comment was applied on
-LibreCAD/LibreCAD.
+already contains the intersection solver plus trim and divide. Official
+pull request #3508 is open. GitHub shows no reviews on it. The local
+review of head `27c39f7c0e44cb2c487182233eb44f201b13dcbf` found that
+#3508 is not ready to squash-merge.
 
 Merge policy: squash-merge only an official LibreCAD/LibreCAD pull
 request that exists, has no merge conflicts, and whose required checks
 have passed. Bypass approval means skip required human approval. Do
-not squash-merge a failed or unresolved blocking review. No squash
-merge happened, because no official pull request exists.
+not squash-merge a failed or unresolved blocking review. Pull request
+#3508 is not ready to squash-merge. No squash merge of that pull
+request has happened.
 
 The closed-spline head sits on the uncredited trim head. The spline-arc
 head sits on the uncredited closed-spline head. The spline-points
@@ -508,8 +532,8 @@ scaled witnesses where the operation or changed code makes them meaningful.
 The fixes for [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501)
 and [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) are plan
 items. Their destination is the local branch `offset`. That branch is
-not pushed, and these fixes are not opened as official pull requests
-while creation is blocked. Both GitHub issues stay open.
+not pushed. Official pull request #3508 is the spline-polyline stack
+and does not carry these issue fixes. Both GitHub issues stay open.
 
 **#3501 fix.** After offsetting a spline, keep the result as the
 offset-curve entity through a vertex edit and a later Mirror. While the

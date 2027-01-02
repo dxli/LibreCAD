@@ -667,12 +667,17 @@ intersection, and the #3501 vertex-edit fix. Those heads stay
 uncredited. Remaining implementation and the named issue fixes stay
 on that local `offset` branch. `offset` is not pushed, and remote
 `dli` has no `refs/heads/offset`. D
-remains 0/8 and H remains 0/5. Official pull-request creation against
-LibreCAD/LibreCAD failed with
-`Git enterprise instance not found for hostname: github.com-3`.
-This run is bound to host `github.com-3`, and a `github.com`
-pull-request URL is treated as a different repository. Official
-pull requests are not opened while that creation path is blocked.
+remains 0/8 and H remains 0/5. Official Offset pull request
+[#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
+LibreCAD/LibreCAD at head
+`dxli:cursor/offset-spline-polyline-ac86`
+`27c39f7c0e44cb2c487182233eb44f201b13dcbf`. GitHub shows no reviews on
+that pull request. A finished local review of that head found that
+#3508 is not ready to squash-merge: the 10 commits mix trim through
+polyline, and the master diff is not only the polyline slice. Later
+pushed heads `1862dd19` on `cursor/offset-spline-container-ac86` and
+`18871f37` on `cursor/offset-spline-hatch-ac86` are not in pull request
+3508. Local `offset` remains uncredited and unpushed.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
 
