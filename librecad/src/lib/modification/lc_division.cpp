@@ -27,6 +27,7 @@
 #include <cfloat>
 
 #include "lc_containertraverser.h"
+#include "lc_intersectionchildren.h"
 #include "lc_linemath.h"
 #include "rs_arc.h"
 #include "rs_circle.h"
@@ -556,9 +557,10 @@ QVector<RS_Vector> LC_Division::collectAllIntersectionsWithEntity(const RS_Entit
                     continue;
                 }
             }
-            if (e->rtti() == RS2::EntityHatch) {
-                // A patterned hatch is a container of boundary loops and fill
-                // lines. The fill lines are not the boundary.
+            if (lc::walksIntersectionChildren(e->rtti())) {
+                // A polyline, plain container, hatch or insert can hold a
+                // spline cache. ResolveAll would replace that cache with
+                // display chords, and a patterned hatch would also offer fill lines.
                 sol = RS_Information::getIntersection(entity, e, true);
                 addPointsFromSolutionToList(sol, result);
                 continue;

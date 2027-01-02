@@ -478,6 +478,74 @@ TEST_CASE("A spline intersects an insert on the child curve",
     requirePublished(cubic, exterior, {}, 1e-6);
 }
 
+TEST_CASE("A line intersects a container that holds a spline cache",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_SYSTEM->init("LibreCAD", "tests", "librecad", "librecad_tests");
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    const RS_Vector first(0.37390096630005892, 1.2);
+    const RS_Vector second(1.626099033699941, 1.2);
+    const RS_Line crossing(RS_Vector{-1, 1.2}, RS_Vector{3, 1.2});
+
+    RS_EntityContainer container;
+    container.addEntity(cubic.clone());
+    CHECK(container.isPointOnEntity(first, 1e-4));
+    const auto containerHits = distinctHits(RS_Information::getIntersection(&crossing, &container, true));
+    REQUIRE(containerHits.size() == 2);
+    CHECK(containerHits[0].distanceTo(first) <= 1e-6);
+    CHECK(containerHits[1].distanceTo(second) <= 1e-6);
+
+    const auto captured = LC_OffsetSourceGeometry::capture(cubic);
+    REQUIRE(captured);
+    RS_Spline cache = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cache.update();
+    auto native = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(native);
+    RS_EntityContainer offsetContainer;
+    offsetContainer.addEntity(native->clone());
+    CHECK(offsetContainer.isPointOnEntity(first, 1e-4));
+    const auto offsetHits = distinctHits(RS_Information::getIntersection(&crossing, &offsetContainer, true));
+    REQUIRE(offsetHits.size() == 2);
+    CHECK(offsetHits[0].distanceTo(first) <= 1e-6);
+    CHECK(offsetHits[1].distanceTo(second) <= 1e-6);
+
+    RS_Hatch hatch(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    auto* loop = new RS_EntityContainer(&hatch);
+    loop->addEntity(cubic.clone());
+    loop->addEntity(new RS_Line(loop, RS_Vector{2, 0}, RS_Vector{3, -1}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3, -1}, RS_Vector{-1, -1}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1, -1}, RS_Vector{0, 0}));
+    hatch.addEntity(loop);
+    hatch.update();
+    CHECK(hatch.isPointOnEntity(first, 1e-4));
+    const auto hatchHits = distinctHits(RS_Information::getIntersection(&crossing, &hatch, true));
+    REQUIRE(hatchHits.size() == 2);
+    CHECK(hatchHits[0].distanceTo(first) <= 1e-6);
+    CHECK(hatchHits[1].distanceTo(second) <= 1e-6);
+
+    RS_Graphic graphic;
+    graphic.initForNewDocument();
+    auto* block = new RS_Block(&graphic, RS_BlockData(QStringLiteral("spline-cache-insert"), RS_Vector{0, 0}, false));
+    block->addEntity(cubic.clone());
+    REQUIRE(graphic.addBlock(block));
+    RS_Insert insert(&graphic, RS_InsertData(QStringLiteral("spline-cache-insert"), RS_Vector{0, 0},
+                                            RS_Vector{1, 1}, 0, 1, 1, RS_Vector{0, 0}));
+    insert.update();
+    CHECK(insert.isPointOnEntity(first, 1e-4));
+    const auto insertHits = distinctHits(RS_Information::getIntersection(&crossing, &insert, true));
+    REQUIRE(insertHits.size() == 2);
+    CHECK(insertHits[0].distanceTo(first) <= 1e-6);
+    CHECK(insertHits[1].distanceTo(second) <= 1e-6);
+
+    RS_EntityContainer exterior;
+    RS_Spline exteriorSpline = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    exteriorSpline.update();
+    exterior.addEntity(exteriorSpline.clone());
+    const RS_Line outside(RS_Vector{-1, 1.6}, RS_Vector{3, 1.6});
+    CHECK(RS_Information::getIntersection(&outside, &exterior, true).empty());
+}
+
 TEST_CASE("A curve intersects an offset curve on the spline cache",
           "[RS_Spline][intersection][spline-intersect]") {
     RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});

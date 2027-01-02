@@ -322,6 +322,7 @@ protected:
     bool setSelected(bool select) override;
 
     RS_Vector doGetNearestPointOnEntity(const RS_Vector& coord, bool onEntity, double* dist, RS_Entity** entity) const override;
+    bool doIsPointOnEntity(const RS_Vector& coord, double tolerance) const override;
     double doGetDistanceToPoint(const RS_Vector& coord, RS_Entity** entity, RS2::ResolveLevel level, double solidDist) const override;
     RS_Vector doGetNearestEndpoint(const RS_Vector& coord, double* dist, RS_Entity** entity) const override;
     RS_Vector doGetNearestRef(const RS_Vector& coord, double* dist) const override;

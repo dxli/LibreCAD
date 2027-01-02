@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "lc_containertraverser.h"
+#include "lc_intersectionchildren.h"
 #include "lc_curveoffset.h"
 #include "lc_graphicviewport.h"
 #include "lc_hyperbola.h"
@@ -110,10 +111,9 @@ namespace {
                 return RS_Information::getIntersection(&trimEntity, spline, false);
             }
         }
-        if (limitEntity.rtti() == RS2::EntityHatch) {
-            // A patterned hatch is a container, but its fill lines are not the
-            // boundary. Intersect the hatch itself so the shared child walk
-            // keeps the loops, including a boundary that is still a direct child.
+        if (lc::walksIntersectionChildren(limitEntity.rtti())) {
+            // A polyline, plain container, hatch or insert can hold a spline
+            // cache. ResolveAll would replace that cache with display chords.
             return RS_Information::getIntersection(&trimEntity, &limitEntity, false);
         }
         if (limitEntity.isAtomic()) {

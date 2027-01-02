@@ -387,6 +387,36 @@ TEST_CASE("A spline meets a spline-points curve and a bounded arc on the curve",
         CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
     }
 
+    RS_EntityContainer cacheContainer;
+    cacheContainer.addEntity(cubic.clone());
+    const RS_VectorSolutions cacheHits = RS_Information::getIntersection(&offsetLine, &cacheContainer, true);
+    REQUIRE(cacheHits.size() == 2);
+    RS_EntityContainer cacheDrawing;
+    cacheDrawing.addEntity(cacheContainer.clone());
+    LC_Division cacheDivision{&cacheDrawing};
+    const QVector<RS_Vector> cacheDivided = cacheDivision.collectAllIntersectionsWithEntity(&offsetLine);
+    REQUIRE(cacheDivided.size() == 2);
+    for (const RS_Vector& hit : cacheDivided) {
+        CHECK(cubic.isPointOnEntity(hit, 1e-6));
+        CHECK(cacheContainer.isPointOnEntity(hit, 1e-6));
+        CHECK(hit.y == Approx(1.2).margin(1e-6));
+        CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
+    }
+    RS_Line cacheTrimLine{nullptr, RS_Vector{-1.0, 1.2}, RS_Vector{3.0, 1.2}};
+    LC_DocumentModificationBatch cacheCtx;
+    const LC_TrimResult cacheTrimmed = RS_Modification::trim(RS_Vector{2.5, 1.2}, &cacheTrimLine,
+                                                            RS_Vector{1.0, 1.2}, &cacheContainer,
+                                                            false, cacheCtx);
+    REQUIRE(cacheTrimmed.trimmed1 != nullptr);
+    const RS_Vector cacheEnd = cacheTrimmed.trimmed1->getEndpoint();
+    const RS_Vector cacheStart = cacheTrimmed.trimmed1->getStartpoint();
+    const RS_Vector cacheCut = cacheEnd.distanceTo(RS_Vector{1.626099033699941, 1.2})
+            < cacheStart.distanceTo(RS_Vector{1.626099033699941, 1.2})
+        ? cacheEnd : cacheStart;
+    CHECK(cacheCut.distanceTo(RS_Vector{1.626099033699941, 1.2}) <= 1e-6);
+    CHECK(std::abs(cacheCut.x - 1.6251041666666666) > 5e-4);
+    qDeleteAll(cacheCtx.entitiesToAdd);
+
     RS_Line trimLine{nullptr, RS_Vector{-1.0, 1.2}, RS_Vector{3.0, 1.2}};
     LC_DocumentModificationBatch ctx;
     const LC_TrimResult trimmed = RS_Modification::trim(RS_Vector{2.5, 1.2}, &trimLine,
