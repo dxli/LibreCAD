@@ -816,7 +816,11 @@ reported: 10 success, 9 skipped and 4 still running.
 succeeded. `UpdateAssets` had appeared and skipped. Still
 running were `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
 jobs and `Analyze`. None had failed. `CodeQL` had not yet
-appeared. On the previous head `15acd7649`, the unfinished
+appeared. Rechecked at 3:13 PM ET, 24 checks had reported:
+13 success, 9 skipped and 2 still running.
+`VerifyDwgDxfFast`, `Analyze` and `CodeQL` had also succeeded.
+Still running were both `VerifyDwgDxfWindows` jobs. None had
+failed. On the previous head `15acd7649`, the unfinished
 checks had been cancelled. `CodeQL` on that head finished as
 neutral. None of those previous-head checks had failed. On the
 previous head `b7c93ef7`, 24 checks had reported: 4 success,

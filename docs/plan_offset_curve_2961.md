@@ -799,7 +799,11 @@ and 4 still running. `BuildMacOS` and
 `UpdateAssets` had appeared and skipped. Still running were
 `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs and
 `Analyze (cpp, none)`. None had failed. `CodeQL` had not yet
-appeared.
+appeared. Rechecked at 3:13 PM ET, 24 checks had reported on
+the live head: 13 success, 9 skipped and 2 still running.
+`VerifyDwgDxfFast`, `Analyze (cpp, none)` and `CodeQL` had also
+succeeded. Still running were both `VerifyDwgDxfWindows` jobs.
+None had failed.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
