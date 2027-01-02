@@ -258,7 +258,7 @@ TEST_CASE("F native type is spline-derived and non-atomic while its generated ch
     }
 }
 
-TEST_CASE("F native length area and distance use the same display cache as an ordinary spline",
+TEST_CASE("F native length area and distance match an ordinary spline",
           "[lc-offsetcurve][types][information]") {
     for (bool open : {false, true}) {
         CAPTURE(open);

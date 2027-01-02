@@ -662,3 +662,28 @@ TEST_CASE("A spline intersects a finite parabola or hyperbola on the span",
     }
     CHECK(RS_Information::getIntersection(&closed, &parabola, true).size() == 2);
 }
+
+TEST_CASE("A spline nearest point stays on the curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    const RS_Vector query(0.37390096630005892, 1.25);
+    const RS_Vector chord(0.398151, 1.22509);
+    double distance = RS_MAXDOUBLE;
+    const RS_Vector nearest = cubic.getNearestPointOnEntity(query, true, &distance);
+    REQUIRE(nearest.valid);
+    CHECK(nearest.distanceTo(chord) > 1e-4);
+    CHECK(distance == Approx(query.distanceTo(nearest)).margin(1e-9));
+    CHECK(cubic.getDistanceToPoint(query) == Approx(distance).margin(1e-9));
+    CHECK(cubic.isPointOnEntity(nearest, 1e-6));
+    const RS_Vector hit(0.37390096630005892, 1.2);
+    CHECK(cubic.getDistanceToPoint(hit) <= 1e-6);
+    CHECK(cubic.getNearestPointOnEntity(hit, true).distanceTo(hit) <= 1e-6);
+
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_Graphic drawing;
+    drawing.initForNewDocument();
+    drawing.addEntity(cubic.clone());
+    CHECK(drawing.getDistanceToPoint(query) == Approx(distance).margin(1e-9));
+    CHECK(drawing.getNearestPointOnEntity(query, true).distanceTo(nearest) <= 1e-6);
+}

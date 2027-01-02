@@ -1655,9 +1655,7 @@ void RS_EntityContainer::appendNearby(const RS_Vector& coord, const double range
 
 bool RS_EntityContainer::doIsPointOnEntity(const RS_Vector& coord, const double tolerance) const {
     // A container is on the point when a child is, including a spline cache
-    // whose analytic locus sits off the display chords. Nearest-child
-    // distance follows those chords, so a drawing or block would drop the
-    // curve hit.
+    // whose analytic locus sits off the display chords.
     for (const RS_Entity* child : *this) {
         if (child != nullptr && child->isPointOnEntity(coord, tolerance)) {
             return true;

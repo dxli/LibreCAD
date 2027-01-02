@@ -811,21 +811,23 @@ void nearestNewton(const RS_Spline& spline, const double u0, const double u1, co
     }
 }
 
-bool nearestDistance(const RS_Spline& spline, const std::vector<Piece>& pieces,
-                     const RS_Vector& target, double& distance) {
+bool nearestCurve(const RS_Spline& spline, const std::vector<Piece>& pieces,
+                  const RS_Vector& target, RS_Vector& point, double& distance) {
     double best = std::numeric_limits<double>::infinity();
     double bestU = 0;
+    RS_Vector bestPoint(false);
     for (const Piece& piece : pieces) {
         for (int sample = 0; sample <= 128; ++sample) {
             const double local = sample / 128.0;
-            RS_Vector point;
-            if (!pointOnPiece(spline, piece, local, point)) {
+            RS_Vector samplePoint;
+            if (!pointOnPiece(spline, piece, local, samplePoint)) {
                 continue;
             }
-            const double dist = point.distanceTo(target);
+            const double dist = samplePoint.distanceTo(target);
             if (dist < best) {
                 best = dist;
                 bestU = piece.u0 + local * (piece.u1 - piece.u0);
+                bestPoint = samplePoint;
             }
         }
         nearestNewton(spline, piece.u0, piece.u1, target, bestU, best);
@@ -833,8 +835,24 @@ bool nearestDistance(const RS_Spline& spline, const std::vector<Piece>& pieces,
     if (!std::isfinite(best)) {
         return false;
     }
+    LC_CurveJet jet;
+    if (spline.tryEvaluateJet(bestU, LC_CurveEvaluationSide::Interior, jet) && jet.point.valid
+        && jet.point.distanceTo(target) <= best + 1e-12) {
+        bestPoint = jet.point;
+        best = jet.point.distanceTo(target);
+    }
+    if (!bestPoint.valid) {
+        return false;
+    }
+    point = bestPoint;
     distance = best;
     return true;
+}
+
+bool nearestDistance(const RS_Spline& spline, const std::vector<Piece>& pieces,
+                     const RS_Vector& target, double& distance) {
+    RS_Vector point(false);
+    return nearestCurve(spline, pieces, target, point, distance);
 }
 
 bool pairNewton(const RS_Spline& first, const Piece& a, const RS_Spline& second, const Piece& b,
@@ -1171,4 +1189,50 @@ bool RS_Spline::doIsPointOnEntity(const RS_Vector& coord, const double tolerance
         return false;
     }
     return distance <= std::abs(tolerance);
+}
+
+double RS_Spline::doGetDistanceToPoint(const RS_Vector& coord, RS_Entity** entity,
+                                       const RS2::ResolveLevel level, const double solidDist) const {
+    // The display chords are only a drawing of the curve. Distance and the
+    // nearest point stay on the analytic locus, including where that locus
+    // sits off those chords.
+    // A spline on a construction layer is caught along the infinite
+    // extensions of its display chords. Keep that container distance.
+    if (count() == 0 || !coord.valid || isConstruction()) {
+        return RS_EntityContainer::doGetDistanceToPoint(coord, entity, level, solidDist);
+    }
+    std::vector<Piece> pieces;
+    RS_Vector origin;
+    RS_Vector point(false);
+    double distance = RS_MAXDOUBLE;
+    if (!extractPieces(*this, pieces, origin)
+        || !nearestCurve(*this, pieces, coord, point, distance)) {
+        return RS_EntityContainer::doGetDistanceToPoint(coord, entity, level, solidDist);
+    }
+    if (entity != nullptr) {
+        *entity = const_cast<RS_Spline*>(this);
+    }
+    return distance;
+}
+
+RS_Vector RS_Spline::doGetNearestPointOnEntity(const RS_Vector& coord, const bool onEntity,
+                                              double* dist, RS_Entity** entity) const {
+    if (count() == 0 || !coord.valid || isConstruction()) {
+        return RS_EntityContainer::doGetNearestPointOnEntity(coord, onEntity, dist, entity);
+    }
+    std::vector<Piece> pieces;
+    RS_Vector origin;
+    RS_Vector point(false);
+    double distance = RS_MAXDOUBLE;
+    if (!extractPieces(*this, pieces, origin)
+        || !nearestCurve(*this, pieces, coord, point, distance)) {
+        return RS_EntityContainer::doGetNearestPointOnEntity(coord, onEntity, dist, entity);
+    }
+    if (dist != nullptr) {
+        *dist = distance;
+    }
+    if (entity != nullptr) {
+        *entity = const_cast<RS_Spline*>(this);
+    }
+    return point;
 }
