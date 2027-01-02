@@ -558,9 +558,10 @@ QVector<RS_Vector> LC_Division::collectAllIntersectionsWithEntity(const RS_Entit
                 }
             }
             if (lc::walksIntersectionChildren(e->rtti())) {
-                // A polyline, plain container, hatch or insert can hold a
-                // spline cache. ResolveAll would replace that cache with
-                // display chords, and a patterned hatch would also offer fill lines.
+                // A polyline, plain container, hatch, insert, drawing or
+                // block can hold a spline cache. ResolveAll would replace
+                // that cache with display chords, and a patterned hatch
+                // would also offer fill lines.
                 sol = RS_Information::getIntersection(entity, e, true);
                 addPointsFromSolutionToList(sol, result);
                 continue;

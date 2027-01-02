@@ -417,6 +417,27 @@ TEST_CASE("A spline meets a spline-points curve and a bounded arc on the curve",
     CHECK(std::abs(cacheCut.x - 1.6251041666666666) > 5e-4);
     qDeleteAll(cacheCtx.entitiesToAdd);
 
+    RS_Graphic cacheGraphic;
+    cacheGraphic.initForNewDocument();
+    cacheGraphic.addEntity(cubic.clone());
+    const RS_VectorSolutions drawingHits = RS_Information::getIntersection(&offsetLine, &cacheGraphic, true);
+    REQUIRE(drawingHits.size() == 2);
+    RS_Line drawingTrimLine{nullptr, RS_Vector{-1.0, 1.2}, RS_Vector{3.0, 1.2}};
+    LC_DocumentModificationBatch drawingCtx;
+    const LC_TrimResult drawingTrimmed = RS_Modification::trim(RS_Vector{2.5, 1.2}, &drawingTrimLine,
+                                                              RS_Vector{1.0, 1.2}, &cacheGraphic,
+                                                              false, drawingCtx);
+    REQUIRE(drawingTrimmed.trimmed1 != nullptr);
+    const RS_Vector drawingEnd = drawingTrimmed.trimmed1->getEndpoint();
+    const RS_Vector drawingStart = drawingTrimmed.trimmed1->getStartpoint();
+    const RS_Vector drawingCut = drawingEnd.distanceTo(RS_Vector{1.626099033699941, 1.2})
+            < drawingStart.distanceTo(RS_Vector{1.626099033699941, 1.2})
+        ? drawingEnd : drawingStart;
+    CHECK(drawingCut.distanceTo(RS_Vector{1.626099033699941, 1.2}) <= 1e-6);
+    CHECK(std::abs(drawingCut.x - 1.6251041666666666) > 5e-4);
+    CHECK(cacheGraphic.isPointOnEntity(drawingCut, 1e-6));
+    qDeleteAll(drawingCtx.entitiesToAdd);
+
     RS_Line trimLine{nullptr, RS_Vector{-1.0, 1.2}, RS_Vector{3.0, 1.2}};
     LC_DocumentModificationBatch ctx;
     const LC_TrimResult trimmed = RS_Modification::trim(RS_Vector{2.5, 1.2}, &trimLine,

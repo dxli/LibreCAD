@@ -538,6 +538,23 @@ TEST_CASE("A line intersects a container that holds a spline cache",
     CHECK(insertHits[0].distanceTo(first) <= 1e-6);
     CHECK(insertHits[1].distanceTo(second) <= 1e-6);
 
+    RS_Graphic drawing;
+    drawing.initForNewDocument();
+    drawing.addEntity(cubic.clone());
+    CHECK(drawing.isPointOnEntity(first, 1e-4));
+    const auto drawingHits = distinctHits(RS_Information::getIntersection(&crossing, &drawing, true));
+    REQUIRE(drawingHits.size() == 2);
+    CHECK(drawingHits[0].distanceTo(first) <= 1e-6);
+    CHECK(drawingHits[1].distanceTo(second) <= 1e-6);
+
+    RS_Block cacheBlock(nullptr, RS_BlockData(QStringLiteral("spline-cache-block"), RS_Vector{0, 0}, false));
+    cacheBlock.addEntity(cubic.clone());
+    CHECK(cacheBlock.isPointOnEntity(first, 1e-4));
+    const auto blockHits = distinctHits(RS_Information::getIntersection(&crossing, &cacheBlock, true));
+    REQUIRE(blockHits.size() == 2);
+    CHECK(blockHits[0].distanceTo(first) <= 1e-6);
+    CHECK(blockHits[1].distanceTo(second) <= 1e-6);
+
     RS_EntityContainer exterior;
     RS_Spline exteriorSpline = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
     exteriorSpline.update();

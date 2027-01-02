@@ -112,8 +112,9 @@ namespace {
             }
         }
         if (lc::walksIntersectionChildren(limitEntity.rtti())) {
-            // A polyline, plain container, hatch or insert can hold a spline
-            // cache. ResolveAll would replace that cache with display chords.
+            // A polyline, plain container, hatch, insert, drawing or block
+            // can hold a spline cache. ResolveAll would replace that cache
+            // with display chords.
             return RS_Information::getIntersection(&trimEntity, &limitEntity, false);
         }
         if (limitEntity.isAtomic()) {

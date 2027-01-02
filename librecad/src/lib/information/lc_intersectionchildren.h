@@ -12,7 +12,8 @@ namespace lc {
 
 inline bool walksIntersectionChildren(const RS2::EntityType type) {
     return type == RS2::EntityPolyline || type == RS2::EntityContainer
-        || type == RS2::EntityHatch || type == RS2::EntityInsert;
+        || type == RS2::EntityHatch || type == RS2::EntityInsert
+        || type == RS2::EntityGraphic || type == RS2::EntityBlock;
 }
 
 // An offset curve keeps its displayed locus in a spline cache. Its rtti is not
