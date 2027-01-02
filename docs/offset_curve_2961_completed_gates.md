@@ -701,8 +701,11 @@ passed the insert intersection case (1 case, 57 assertions),
 `[spline-intersect]` (12 cases, 784 assertions), `[spline-trim]`
 (5 cases, 113 assertions), the current generalized offset grips case
 and `[lc-offsetcurve][native]` (33 cases, 5139 assertions). Check
-runs on the current head were in progress when this record was
-written. The two `VerifyDwgDxfWindows` jobs on
+runs were rechecked at 11:12 AM ET. `Headless (ON)`,
+`Headless (OFF)`, `Check the workflows` and `DetectMsixChanges`
+had succeeded. `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `BuildMacOS`, the pixi builds and `Analyze` were still
+running. None had failed. The two `VerifyDwgDxfWindows` jobs on
 `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` were cancelled after the
 new push. A current spline offset still refuses a vertex edit and
 the other control-net edits, and a later Mirror keeps
