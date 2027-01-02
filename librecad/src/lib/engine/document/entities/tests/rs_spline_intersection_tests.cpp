@@ -864,3 +864,60 @@ TEST_CASE("A spline tangent follows the curve",
 
     CHECK_FALSE(cubic.getTangentDirection(RS_Vector(false)).valid);
 }
+
+TEST_CASE("A spline area follows the curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    double chordArea = 0.0;
+    for (const RS_Entity* child : cubic) {
+        REQUIRE(child != nullptr);
+        chordArea += child->areaLineIntegral();
+    }
+    double sampleArea = 0.0;
+    RS_Vector previous = cubic.getPointAt(0.0);
+    for (int i = 1; i <= 20000; ++i) {
+        const RS_Vector point = cubic.getPointAt(double(i) / 20000.0);
+        sampleArea += 0.5 * (point.y - previous.y) * (previous.x + point.x);
+        previous = point;
+    }
+    const double area = cubic.areaLineIntegral();
+    CHECK(chordArea == Approx(-2.396095).margin(1e-5));
+    CHECK(area < 0.0);
+    CHECK(area == Approx(sampleArea).margin(1e-4));
+    CHECK(std::abs(area - chordArea) > 1e-4);
+
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_Graphic drawing;
+    drawing.initForNewDocument();
+    drawing.addEntity(cubic.clone());
+    CHECK(drawing.areaLineIntegral() == Approx(std::abs(area)).margin(1e-9));
+
+    RS_Spline cache(nullptr, cubic.getData());
+    cache.update();
+    const auto captured = LC_OffsetSourceGeometry::capture(cubic);
+    REQUIRE(captured.has_value());
+    const auto offset = LC_OffsetCurve::adoptTrimmed(cache, *captured, 0.25, 1e-4);
+    REQUIRE(offset);
+    CHECK(offset->areaLineIntegral() == Approx(area).margin(1e-9));
+
+    RS_Spline closed(nullptr, RS_SplineData(3, false));
+    for (const RS_Vector& point : {RS_Vector{0, 0}, RS_Vector{40, -10}, RS_Vector{60, 30},
+                                   RS_Vector{20, 50}, RS_Vector{-15, 25}}) {
+        closed.addControlPoint(point);
+    }
+    closed.setClosed(true);
+    closed.update();
+    REQUIRE(closed.validate());
+    double t0 = 0.0;
+    double t1 = 0.0;
+    REQUIRE(closed.getParameterDomain(t0, t1));
+    double closedSample = 0.0;
+    RS_Vector closedPrevious = closed.getPointAt(t0);
+    for (int i = 1; i <= 20000; ++i) {
+        const RS_Vector point = closed.getPointAt(t0 + (t1 - t0) * double(i) / 20000.0);
+        closedSample += 0.5 * (point.y - closedPrevious.y) * (closedPrevious.x + point.x);
+        closedPrevious = point;
+    }
+    CHECK(closed.areaLineIntegral() == Approx(closedSample).margin(1e-3));
+}

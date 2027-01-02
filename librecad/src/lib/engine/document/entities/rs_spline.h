@@ -254,6 +254,8 @@ public:
   RS_Vector getMiddlePoint() const override;
   /** Arc length of the curve. The display chords are shorter than the curve. */
   double getLength() const override;
+  /** Signed line integral of x dy along the curve. */
+  double areaLineIntegral() const override;
   /** Tangent angle at the start of the curve. */
   double getDirection1() const override;
   /** Reverse tangent angle at the end of the curve. */

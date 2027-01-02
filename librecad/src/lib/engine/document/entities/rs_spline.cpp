@@ -1021,6 +1021,64 @@ double RS_Spline::getLength() const {
 }
 
 namespace {
+double areaSpeedAt(const RS_Spline &spline, const double t) {
+  LC_CurveJet jet;
+  if (spline.tryEvaluateJet(t, LC_CurveEvaluationSide::Interior, jet)
+      || spline.tryEvaluateJet(t, LC_CurveEvaluationSide::Right, jet)
+      || spline.tryEvaluateJet(t, LC_CurveEvaluationSide::Left, jet)) {
+    if (jet.point.valid && jet.first.valid) {
+      return jet.point.x * jet.first.y;
+    }
+  }
+  return std::numeric_limits<double>::quiet_NaN();
+}
+
+/** Integral of x dy over [a, b] inside one knot span. */
+double pieceArea(const RS_Spline &spline, const double a, const double b) {
+  static constexpr double nodes[] = {-0.9061798459386640, -0.5384693101056831, 0.0, 0.5384693101056831,
+                                     0.9061798459386640};
+  static constexpr double weights[] = {0.2369268850561891, 0.4786286704993665, 0.5688888888888889,
+                                       0.4786286704993665, 0.2369268850561891};
+  const double half = 0.5 * (b - a);
+  const double middle = 0.5 * (a + b);
+  double sum = 0.0;
+  for (int i = 0; i < 5; ++i) {
+    const double sample = areaSpeedAt(spline, middle + half * nodes[i]);
+    if (!std::isfinite(sample)) {
+      return sample;
+    }
+    sum += weights[i] * sample;
+  }
+  return sum * half;
+}
+} // namespace
+
+double RS_Spline::areaLineIntegral() const {
+  // The display chords are not the curve. Integrate x dy on the analytic
+  // locus, including a closed curve. The container folds that integral to
+  // an absolute chord sum.
+  const std::vector<double> breaks = getBreakParameters();
+  if (breaks.size() < 2) {
+    return RS_EntityContainer::areaLineIntegral();
+  }
+  constexpr int piecesPerSpan = 8;
+  double integral = 0.0;
+  for (size_t i = 0; i + 1 < breaks.size(); ++i) {
+    for (int k = 1; k <= piecesPerSpan; ++k) {
+      const double a = breaks[i] + (breaks[i + 1] - breaks[i]) * (k - 1) / piecesPerSpan;
+      const double b = (k == piecesPerSpan) ? breaks[i + 1]
+                                            : breaks[i] + (breaks[i + 1] - breaks[i]) * k / piecesPerSpan;
+      const double piece = pieceArea(*this, a, b);
+      if (!std::isfinite(piece)) {
+        return RS_EntityContainer::areaLineIntegral();
+      }
+      integral += piece;
+    }
+  }
+  return integral;
+}
+
+namespace {
 double splineEndpointDirection(const RS_Spline &spline, const bool start) {
   double t0 = 0.0;
   double t1 = 0.0;
