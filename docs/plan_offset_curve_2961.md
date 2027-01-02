@@ -504,7 +504,14 @@ and 8 were still running, including `Headless (ON)`,
 `Headless (OFF)`, `Check the workflows`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)` and
 `DetectMsixChanges`. None had failed. `BuildMacOS`, the pixi
-builds and `CodeQL` had not yet appeared.
+builds and `CodeQL` had not yet appeared. Rechecked again at
+12:00 PM ET, 14 checks had reported: `Security scan` was skipped,
+`build_with_pixi (windows-latest)` was queued, and 12 were still
+running, including the other four pixi builds, `VerifyDwgDxfFast`,
+both `VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)`,
+`DetectMsixChanges`, `Headless (ON)`, `Headless (OFF)` and
+`Check the workflows`. None had failed. `BuildMacOS` and `CodeQL`
+had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
