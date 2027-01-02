@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`b7c93ef7b0d8a89aa271b18602f1d383f5e4183c`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 24 commits, 27 files,
-+3745/-58. GitHub shows no reviews on that pull request. The title is
+`5c1fa91baeea4cfb61900bbc9bbd8ed3346598ce`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 25 commits, 27 files,
++3862/-58. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -785,7 +785,18 @@ midpoint, and `areaLineIntegral` `2.39609527588` against a sampled
 area of `-2.39999999`. Head
 `b7c93ef7b0d8a89aa271b18602f1d383f5e4183c` publishes the curve
 tangent. A recheck of that head still published
-`areaLineIntegral` `2.39609527588`. Rechecked at 1:18 PM ET,
+`areaLineIntegral` `2.39609527588`, the absolute display-chord
+integral, while the signed chord sum was `-2.39609527588` and a
+curve sample of `∫ x dy` was `-2.39999999`. Head
+`5c1fa91baeea4cfb61900bbc9bbd8ed3346598ce` publishes the signed
+curve integral `-2.4`. A recheck of that head still published
+`momentLineIntegrals` area `2.39609527588`. Rechecked at 1:26 PM
+ET, 14 checks had reported on that head: `Security scan` was
+skipped, and 13 were still running. None had failed.
+`BuildMacOS` and `CodeQL` had not yet appeared. On the previous
+head `b7c93ef7`, 24 checks had reported: 4 success, 8 skipped,
+11 cancelled and `CodeQL` neutral. None of those previous-head
+checks had failed. Rechecked at 1:18 PM ET on the tangent head,
 9 checks had reported on that head: `Security scan` was skipped,
 and 8 were still running, including `Check the workflows`,
 `DetectMsixChanges`, `Headless (ON)`, `Headless (OFF)`,
