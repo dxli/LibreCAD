@@ -9,7 +9,9 @@
 #include "lc_trimbatch.h"
 #include "rs_circle.h"
 #include "rs_document.h"
+#include "rs_entitycontainer.h"
 #include "rs_line.h"
+#include "rs_spline.h"
 
 TEST_CASE("batch trim keeps the side containing the cursor", "[modify][trim][batch]") {
     RS_Line first{nullptr, {0.0, -2.0}, {10.0, -2.0}};
@@ -145,4 +147,38 @@ TEST_CASE("a cut close to the end of a short limit is classified locally", "[mod
     const auto removed = batch.removedPieces(batch.cursorSides({8.0, 2.0}));
     REQUIRE(removed.size() == 1);
     CHECK(removed[0]->getEndpoint().distanceTo({5.0, 0.9}) < 1e-7);
+}
+
+TEST_CASE("batch trim cuts a line at the spline curve", "[modify][trim][batch]") {
+    RS_SplineData data(3, false);
+    data.controlPoints = {{0, 0}, {0, 2}, {2, 2}, {2, 0}};
+    data.knotslist = {0, 0, 0, 0, 1, 1, 1, 1};
+    data.weights = {1, 1, 1, 1};
+    RS_Spline cubic(nullptr, data);
+    cubic.update();
+    RS_Line target{nullptr, {-1.0, 1.2}, {3.0, 1.2}};
+    LC_TrimLimitSet limits;
+    limits.add(cubic);
+    limits.build();
+    LC_TrimBatch batch{{&target}, limits};
+    const auto cuts = batch.cutPoints();
+    REQUIRE(cuts.size() == 2);
+    const RS_Vector first(0.37390096630005892, 1.2);
+    const RS_Vector second(1.626099033699941, 1.2);
+    const bool ordered = cuts[0].distanceTo(first) <= cuts[1].distanceTo(first);
+    CHECK((ordered ? cuts[0] : cuts[1]).distanceTo(first) <= 1e-6);
+    CHECK((ordered ? cuts[1] : cuts[0]).distanceTo(second) <= 1e-6);
+    CHECK(std::abs(cuts[0].x - 0.374896) > 5e-4);
+    CHECK(std::abs(cuts[1].x - 1.6251041666666666) > 5e-4);
+
+    RS_EntityContainer container;
+    container.addEntity(cubic.clone());
+    LC_TrimLimitSet containerLimits;
+    containerLimits.add(container);
+    containerLimits.build();
+    LC_TrimBatch containerBatch{{&target}, containerLimits};
+    const auto containerCuts = containerBatch.cutPoints();
+    REQUIRE(containerCuts.size() == 2);
+    CHECK((containerCuts[0].distanceTo(first) <= 1e-6 || containerCuts[1].distanceTo(first) <= 1e-6));
+    CHECK((containerCuts[0].distanceTo(second) <= 1e-6 || containerCuts[1].distanceTo(second) <= 1e-6));
 }

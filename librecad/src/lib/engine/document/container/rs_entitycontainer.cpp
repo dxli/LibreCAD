@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "lc_containertraverser.h"
+#include "lc_intersectionchildren.h"
 #include "lc_looputils.h"
 #include "qg_dialogfactory.h"
 #include "rs_block.h"
@@ -1387,24 +1388,59 @@ RS_Vector RS_EntityContainer::doGetNearestDist(const double distance, const RS_V
 /**
  * @return The intersection which is closest to 'coord'
  */
+namespace {
+// A resolved display chord is only a drawing of the spline cache. Snap
+// intersection has to use that cache, or the published point stays on the chord.
+const RS_Entity* intersectionOperand(const RS_Entity* entity) {
+    if (entity == nullptr) {
+        return nullptr;
+    }
+    const RS_EntityContainer* parent = entity->getParent();
+    if (parent != nullptr && lc::isSplineCache(parent->rtti())) {
+        return parent;
+    }
+    return entity;
+}
+
+template <typename Fn>
+void forEachSnapIntersectionEntity(const RS_EntityContainer& container, Fn&& visit) {
+    for (RS_Entity* child : container) {
+        if (child == nullptr || !child->isVisible()) {
+            continue;
+        }
+        if (child->rtti() == RS2::EntityImage || RS2::isTextEntity(child->rtti())) {
+            continue;
+        }
+        if (lc::isSplineCache(child->rtti())) {
+            if (!static_cast<const RS_EntityContainer&>(*child).ignoredSnap()) {
+                visit(child);
+            }
+            continue;
+        }
+        if (child->isContainer()) {
+            forEachSnapIntersectionEntity(static_cast<const RS_EntityContainer&>(*child), visit);
+            continue;
+        }
+        const RS_EntityContainer* parent = child->getParent();
+        if (parent != nullptr && parent->ignoredSnap()) {
+            continue;
+        }
+        visit(child);
+    }
+}
+}
+
 RS_Vector RS_EntityContainer::getNearestIntersection(const RS_Vector& coord, double* dist, RS_Entity** entity, RS_Entity** otherEntity) const {
     double minDist = RS_MAXDOUBLE; // minimum measured distance
     RS_Vector closestPoint(false); // closest found endpoint
-    const RS_Entity* closestEntity = getNearestEntity(coord, nullptr, RS2::ResolveAllButTextImage);
+    const RS_Entity* closestEntity = intersectionOperand(
+        getNearestEntity(coord, nullptr, RS2::ResolveAllButTextImage));
 
     if (closestEntity != nullptr) {
-        // fixme - sand - why not via traverser?
-        for (const RS_Entity* en = firstEntity(RS2::ResolveAllButTextImage); en != nullptr; en = nextEntity(RS2::ResolveAllButTextImage)) {
-            const auto parent = en->getParent();
-            bool ignoredSnap = false;
-            if (parent != nullptr) {
-                // may be null in block editing?
-                ignoredSnap = parent->ignoredSnap();
+        forEachSnapIntersectionEntity(*this, [&](const RS_Entity* en) {
+            if (en == closestEntity) {
+                return;
             }
-            if (!en->isVisible() || ignoredSnap) {
-                continue;
-            }
-
             RS_VectorSolutions sol = RS_Information::getIntersection(closestEntity, en, true);
             double curDist = RS_MAXDOUBLE; // currently measured distance
             const RS_Vector point = sol.getClosest(coord, &curDist, nullptr);
@@ -1418,7 +1454,7 @@ RS_Vector RS_EntityContainer::getNearestIntersection(const RS_Vector& coord, dou
                     *otherEntity = const_cast<RS_Entity*>(en);
                 }
             }
-        }
+        });
     }
     if ((dist != nullptr) && closestPoint.valid) {
         *dist = minDist;
@@ -1427,7 +1463,8 @@ RS_Vector RS_EntityContainer::getNearestIntersection(const RS_Vector& coord, dou
 }
 
 RS_Vector RS_EntityContainer::getNearestVirtualIntersection(const RS_Vector& coord, const double angle, double* dist) const {
-    const RS_Entity* closestEntity = getNearestEntity(coord, nullptr, RS2::ResolveAllButTextImage);
+    const RS_Entity* closestEntity = intersectionOperand(
+        getNearestEntity(coord, nullptr, RS2::ResolveAllButTextImage));
     if (closestEntity != nullptr) {
         const RS_Vector second_coord{angle};
         const RS_ConstructionLineData data(coord, coord + second_coord);

@@ -13,6 +13,7 @@
 
 #include "lc_curvesplit.h"
 #include "lc_containertraverser.h"
+#include "lc_intersectionchildren.h"
 #include "rs_arc.h"
 #include "rs_atomicentity.h"
 #include "rs_circle.h"
@@ -22,6 +23,7 @@
 #include "rs_information.h"
 #include "rs_line.h"
 #include "rs_math.h"
+#include "rs_spline.h"
 
 namespace {
 constexpr double kJoinTolerance = 1e-4;
@@ -195,10 +197,56 @@ struct LC_TrimLimitSet::Data {
         int orientation = 1;
         bool closed = false;
     };
+    struct CurveLimit {
+        std::unique_ptr<RS_Entity> entity;
+        int component = -1;
+    };
     std::vector<Element> elements;
+    std::vector<CurveLimit> curves;
     std::vector<bool> closedComponents;
     std::unordered_set<unsigned long long> sourceIds;
 };
+
+namespace {
+RS_Vector splineTangentAt(const RS_Spline& spline, const RS_Vector& point) {
+    const auto& knots = spline.getData().knotslist;
+    if (knots.size() < 2) {
+        return {};
+    }
+    const double t0 = knots.front();
+    const double t1 = knots.back();
+    double bestT = t0;
+    double bestDistance = RS_MAXDOUBLE;
+    constexpr int samples = 64;
+    for (int i = 0; i <= samples; ++i) {
+        const double t = t0 + (t1 - t0) * static_cast<double>(i) / samples;
+        const double distance = spline.getPointAt(t).distanceTo(point);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestT = t;
+        }
+    }
+    double step = (t1 - t0) / samples;
+    for (int pass = 0; pass < 12; ++pass) {
+        step *= 0.5;
+        for (const double candidate : {bestT - step, bestT + step}) {
+            if (candidate < t0 || candidate > t1) {
+                continue;
+            }
+            const double distance = spline.getPointAt(candidate).distanceTo(point);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestT = candidate;
+            }
+        }
+    }
+    const double span = t1 - t0;
+    const double delta = std::max(span * 1e-6, 1e-9);
+    const double left = std::max(t0, bestT - delta);
+    const double right = std::min(t1, bestT + delta);
+    return spline.getPointAt(right) - spline.getPointAt(left);
+}
+}
 
 LC_TrimLimitSet::LC_TrimLimitSet() : m_data(std::make_unique<Data>()) {}
 LC_TrimLimitSet::~LC_TrimLimitSet() = default;
@@ -218,12 +266,37 @@ void LC_TrimLimitSet::add(const RS_Entity& limit) {
                                     lc::curvesplit::isClosed(*clone)});
         m_data->sourceIds.insert(candidate->getId());
     };
-    if (limit.isAtomic()) {
+    auto appendCurve = [this](const RS_Entity* candidate) {
+        if (candidate == nullptr || !lc::isSplineCache(candidate->rtti())) {
+            return;
+        }
+        const bool already = std::any_of(m_data->curves.begin(), m_data->curves.end(),
+                                         [candidate](const Data::CurveLimit& curve) {
+            return curve.entity != nullptr && curve.entity->getId() == candidate->getId();
+        });
+        if (already) {
+            return;
+        }
+        auto* clone = candidate->clone();
+        clone->setParent(nullptr);
+        clone->setLayer(nullptr);
+        m_data->curves.push_back({std::unique_ptr<RS_Entity>(clone), -1});
+        m_data->sourceIds.insert(candidate->getId());
+    };
+    if (lc::isSplineCache(limit.rtti())) {
+        appendCurve(&limit);
+    }
+    else if (limit.isAtomic()) {
         append(&limit);
     }
     else if (limit.isContainer()) {
         const auto& container = static_cast<const RS_EntityContainer&>(limit);
         for (RS_Entity* child : lc::LC_ContainerTraverser{container, RS2::ResolveAll}.entities()) {
+            const RS_EntityContainer* parent = child != nullptr ? child->getParent() : nullptr;
+            if (parent != nullptr && lc::isSplineCache(parent->rtti())) {
+                appendCurve(parent);
+                continue;
+            }
             append(child);
         }
     }
@@ -342,6 +415,12 @@ void LC_TrimLimitSet::build() {
         }
         if (members > 1 && closed) m_data->closedComponents[static_cast<std::size_t>(component)] = true;
     }
+    for (Data::CurveLimit& curve : m_data->curves) {
+        curve.component = static_cast<int>(m_data->closedComponents.size());
+        const bool closed = curve.entity != nullptr
+            && static_cast<const RS_Spline&>(*curve.entity).isClosed();
+        m_data->closedComponents.push_back(closed);
+    }
 }
 
 int LC_TrimLimitSet::componentCount() const { return static_cast<int>(m_data->closedComponents.size()); }
@@ -356,6 +435,17 @@ int LC_TrimLimitSet::sideOfPoint(const int component, const RS_Vector& point) co
         if (element.component != component) continue;
         double distance = std::numeric_limits<double>::max();
         const RS_Vector nearest = element.entity->getNearestPointOnEntity(point, true, &distance);
+        if (!std::isfinite(distance)) distance = point.distanceTo(nearest);
+        if (distance <= kJoinTolerance) return 0;
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestPoint = nearest;
+        }
+    }
+    for (const Data::CurveLimit& curve : m_data->curves) {
+        if (curve.component != component || curve.entity == nullptr) continue;
+        double distance = std::numeric_limits<double>::max();
+        const RS_Vector nearest = curve.entity->getNearestPointOnEntity(point, true, &distance);
         if (!std::isfinite(distance)) distance = point.distanceTo(nearest);
         if (distance <= kJoinTolerance) return 0;
         if (distance < bestDistance) {
@@ -417,7 +507,14 @@ int LC_TrimLimitSet::sideOfDirection(const int component, const RS_Vector& point
     }
     if (incoming.valid) return sign(cross2(incoming, direction));
     if (outgoing.valid) return sign(cross2(outgoing, direction));
-    return freeTangent.valid ? sign(cross2(freeTangent, direction)) : 0;
+    if (freeTangent.valid) return sign(cross2(freeTangent, direction));
+    for (const Data::CurveLimit& curve : m_data->curves) {
+        if (curve.component != component || curve.entity == nullptr) continue;
+        if (!curve.entity->isPointOnEntity(point, kJoinTolerance)) continue;
+        const RS_Vector tangent = splineTangentAt(static_cast<const RS_Spline&>(*curve.entity), point);
+        if (tangent.valid) return sign(cross2(tangent, direction));
+    }
+    return 0;
 }
 
 bool LC_TrimLimitSet::containsSourceOf(const RS_Entity* entity) const {
@@ -457,6 +554,23 @@ LC_TrimBatch::LC_TrimBatch(const QList<RS_Entity*>& targets, const LC_TrimLimitS
                 const int before = limits.sideOfDirection(element.component, point, targetTangent * -1.0);
                 const int after = limits.sideOfDirection(element.component, point, targetTangent);
                 data.cuts.push_back({t, point, element.component, before, after});
+            }
+        }
+        for (const LC_TrimLimitSet::Data::CurveLimit& curve : limits.m_data->curves) {
+            if (curve.entity == nullptr) continue;
+            RS_VectorSolutions intersections = RS_Information::getIntersection(target, curve.entity.get(), true);
+            for (const RS_Vector& point : intersections) {
+                if (!point.valid || !target->isPointOnEntity(point, kJoinTolerance) ||
+                    !curve.entity->isPointOnEntity(point, kJoinTolerance)) continue;
+                if (!lc::curvesplit::isClosed(*target) &&
+                    (point.distanceTo(target->getStartpoint()) <= kJoinTolerance ||
+                     point.distanceTo(target->getEndpoint()) <= kJoinTolerance)) continue;
+                const double t = lc::curvesplit::paramOf(*target, point);
+                if (!std::isfinite(t)) continue;
+                const RS_Vector targetTangent = lc::curvesplit::tangentAt(*target, point);
+                const int before = limits.sideOfDirection(curve.component, point, targetTangent * -1.0);
+                const int after = limits.sideOfDirection(curve.component, point, targetTangent);
+                data.cuts.push_back({t, point, curve.component, before, after});
             }
         }
         std::sort(data.cuts.begin(), data.cuts.end(), [](const LC_TrimCut& a, const LC_TrimCut& b) { return a.t < b.t; });

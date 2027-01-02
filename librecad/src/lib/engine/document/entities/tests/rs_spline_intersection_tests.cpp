@@ -561,6 +561,20 @@ TEST_CASE("A line intersects a container that holds a spline cache",
     exterior.addEntity(exteriorSpline.clone());
     const RS_Line outside(RS_Vector{-1, 1.6}, RS_Vector{3, 1.6});
     CHECK(RS_Information::getIntersection(&outside, &exterior, true).empty());
+
+    RS_Graphic snapDrawing;
+    snapDrawing.initForNewDocument();
+    snapDrawing.addEntity(cubic.clone());
+    snapDrawing.addEntity(crossing.clone());
+    RS_Entity* nearest = nullptr;
+    RS_Entity* other = nullptr;
+    const RS_Vector snapped = snapDrawing.getNearestIntersection(first, nullptr, &nearest, &other);
+    REQUIRE(snapped.valid);
+    CHECK(snapped.distanceTo(first) <= 1e-6);
+    CHECK(std::abs(snapped.x - 0.374896) > 5e-4);
+    REQUIRE(nearest != nullptr);
+    REQUIRE(other != nullptr);
+    CHECK((nearest->rtti() == RS2::EntitySpline || other->rtti() == RS2::EntitySpline));
 }
 
 TEST_CASE("A curve intersects an offset curve on the spline cache",
