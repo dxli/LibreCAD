@@ -459,10 +459,13 @@ RS_VectorSolutions RS_Information::getIntersection(const RS_Entity* entity1, con
         }
     }
 
-    // A polyline or a plain container does not describe its children through a
-    // quadratic, and the spline solvers do not walk that container themselves.
-    const bool e1WalksChildren = e1Type == RS2::EntityPolyline || e1Type == RS2::EntityContainer;
-    const bool e2WalksChildren = e2Type == RS2::EntityPolyline || e2Type == RS2::EntityContainer;
+    // A polyline, a plain container or a hatch does not describe its children
+    // through a quadratic, and the spline solvers do not walk that container
+    // themselves.
+    const bool e1WalksChildren = e1Type == RS2::EntityPolyline || e1Type == RS2::EntityContainer
+        || e1Type == RS2::EntityHatch;
+    const bool e2WalksChildren = e2Type == RS2::EntityPolyline || e2Type == RS2::EntityContainer
+        || e2Type == RS2::EntityHatch;
     if (e1WalksChildren || e2WalksChildren) {
         const RS_Entity* walked = e1WalksChildren ? entity1 : entity2;
         const RS_Entity* other = walked == entity1 ? entity2 : entity1;

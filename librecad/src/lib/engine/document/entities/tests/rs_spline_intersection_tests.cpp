@@ -18,6 +18,7 @@
 #include "rs_ellipse.h"
 #include "rs_information.h"
 #include "rs_entitycontainer.h"
+#include "rs_hatch.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 #include "rs_spline.h"
@@ -347,6 +348,36 @@ TEST_CASE("A spline intersects a plain entity container on the child curve",
     const RS_EntityContainer empty;
     CHECK_FALSE(cubic.usesCurveIntersection(&empty));
     CHECK(RS_Information::getIntersection(&cubic, &empty, true).empty());
+}
+
+TEST_CASE("A spline intersects a hatch on the boundary curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    const RS_Vector first(0.37390096630005892, 1.2);
+    const RS_Vector second(1.626099033699941, 1.2);
+
+    RS_Hatch hatch(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    auto* loop = new RS_EntityContainer(&hatch);
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1, 1.2}, RS_Vector{3, 1.2}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3, 1.2}, RS_Vector{3, 2.0}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3, 2.0}, RS_Vector{-1, 2.0}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1, 2.0}, RS_Vector{-1, 1.2}));
+    hatch.addEntity(loop);
+    hatch.update();
+    CHECK(hatch.rtti() == RS2::EntityHatch);
+    CHECK(cubic.usesCurveIntersection(&hatch));
+    requirePublished(cubic, hatch, {first, second}, 1e-6);
+
+    RS_Hatch exterior(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    auto* exteriorLoop = new RS_EntityContainer(&exterior);
+    exteriorLoop->addEntity(new RS_Line(exteriorLoop, RS_Vector{-1, 1.6}, RS_Vector{3, 1.6}));
+    exteriorLoop->addEntity(new RS_Line(exteriorLoop, RS_Vector{3, 1.6}, RS_Vector{3, 2.0}));
+    exteriorLoop->addEntity(new RS_Line(exteriorLoop, RS_Vector{3, 2.0}, RS_Vector{-1, 2.0}));
+    exteriorLoop->addEntity(new RS_Line(exteriorLoop, RS_Vector{-1, 2.0}, RS_Vector{-1, 1.6}));
+    exterior.addEntity(exteriorLoop);
+    exterior.update();
+    requirePublished(cubic, exterior, {}, 1e-6);
 }
 
 TEST_CASE("A spline intersects a finite parabola or hyperbola on the span",

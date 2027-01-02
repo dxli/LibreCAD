@@ -41,6 +41,7 @@
 #include "rs_ellipse.h"
 #include "rs_information.h"
 #include "rs_entitycontainer.h"
+#include "rs_hatch.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 #include "lc_curvejet.h"
@@ -1327,6 +1328,25 @@ TEST_CASE("A quadratic spline-points hit stays on the curve",
     for (const RS_Vector& hit : containerHits) {
         CHECK(peak.isPointOnEntity(hit, 1e-7));
         CHECK(container.isPointOnEntity(hit, 1e-7));
+        CHECK(hit.y == Approx(0.5).margin(1e-9));
+    }
+
+    RS_Hatch hatch(nullptr, RS_HatchData(true, 1.0, 0.0, "SOLID"));
+    auto* loop = new RS_EntityContainer(&hatch);
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1.0, 0.5}, RS_Vector{3.0, 0.5}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3.0, 0.5}, RS_Vector{3.0, 1.5}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{3.0, 1.5}, RS_Vector{-1.0, 1.5}));
+    loop->addEntity(new RS_Line(loop, RS_Vector{-1.0, 1.5}, RS_Vector{-1.0, 0.5}));
+    hatch.addEntity(loop);
+    hatch.update();
+    const auto hatchHits = RS_Information::getIntersection(&peak, &hatch, true);
+    const auto hatchReversed = RS_Information::getIntersection(&hatch, &peak, true);
+    REQUIRE(hatchHits.size() == 2);
+    REQUIRE(hatchReversed.size() == 2);
+    REQUIRE(LC_SplinePoints::getIntersection(&peak, &hatch).size() == 2);
+    for (const RS_Vector& hit : hatchHits) {
+        CHECK(peak.isPointOnEntity(hit, 1e-7));
+        CHECK(hatch.isPointOnEntity(hit, 1e-7));
         CHECK(hit.y == Approx(0.5).margin(1e-9));
     }
 }
