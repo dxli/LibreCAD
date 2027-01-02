@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`b4ab09fd970429b7de1c9591ece2bc7917321e74`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 21 commits, 27 files,
-+3486/-58. GitHub shows no reviews on that pull request. The title is
+`7d38d9c8d35e5602fa916cdf7c8e84a4e4d73a53`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 22 commits, 27 files,
++3533/-58. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -741,7 +741,22 @@ successful checks were `Headless (ON)`, `Headless (OFF)`,
 `Check the workflows` and `DetectMsixChanges`. Still running were
 `BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
 jobs, `Analyze` and the five pixi builds. None had failed.
-`CodeQL` had not yet appeared. The unfinished checks on
+`CodeQL` had not yet appeared. A recheck of that head and of
+`master` `a5c2fda86` still published `getLength` `3.9984659227`,
+equal to the display-chord sum. Head
+`7d38d9c8d35e5602fa916cdf7c8e84a4e4d73a53` publishes the analytic
+length `4`. Rechecked at 12:59 PM ET, 9 checks had reported on
+that head: `Security scan` was skipped, and 8 were still running,
+including `Headless (ON)`, `Headless (OFF)`,
+`Check the workflows`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs, `Analyze` and `DetectMsixChanges`.
+None had failed. `BuildMacOS`, the pixi builds and `CodeQL` had
+not yet appeared. After the
+later push, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
+`Analyze` and `build_with_pixi (ubuntu-latest)` on `b4ab09fd`
+were cancelled. `CodeQL` on that head finished as neutral. The
+four successful checks on that previous head stayed successful.
+The unfinished checks on
 `85e6366e` and on `ac995addc` were cancelled after the later
 pushes. `CodeQL` on those heads finished as neutral. The four
 successful checks on those previous heads stayed successful.
