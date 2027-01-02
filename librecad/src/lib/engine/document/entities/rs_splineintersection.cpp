@@ -1077,6 +1077,7 @@ bool RS_Spline::usesCurveIntersection(const RS_Entity* other) const {
     case RS2::EntityPolyline:
     case RS2::EntityContainer:
     case RS2::EntityHatch:
+    case RS2::EntityInsert:
         return static_cast<const RS_EntityContainer*>(other)->count() > 0;
     case RS2::EntityArc:
         return static_cast<const RS_Arc*>(other)->getRadius() > 0;
@@ -1136,7 +1137,8 @@ RS_VectorSolutions RS_Spline::getIntersection(const RS_Entity* other) const {
         break;
     case RS2::EntityPolyline:
     case RS2::EntityContainer:
-    case RS2::EntityHatch: {
+    case RS2::EntityHatch:
+    case RS2::EntityInsert: {
         const auto* container = static_cast<const RS_EntityContainer*>(other);
         lc::forEachIntersectionChild(*container, [&](const RS_Entity* child) {
             for (const RS_Vector& hit : getIntersection(child)) {

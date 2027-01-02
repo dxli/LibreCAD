@@ -460,8 +460,9 @@ RS_VectorSolutions RS_Information::getIntersection(const RS_Entity* entity1, con
         }
     }
 
-    // A polyline, a plain container or a hatch does not describe its children
-    // through a quadratic. Walk the shared child rule and keep distinct hits.
+    // A polyline, a plain container, a hatch or an insert does not describe
+    // its children through a quadratic. Walk the shared child rule and keep
+    // distinct hits.
     const bool e1WalksChildren = lc::walksIntersectionChildren(e1Type);
     const bool e2WalksChildren = lc::walksIntersectionChildren(e2Type);
     if (e1WalksChildren || e2WalksChildren) {

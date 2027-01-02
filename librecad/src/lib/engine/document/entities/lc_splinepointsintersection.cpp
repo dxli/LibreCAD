@@ -1361,7 +1361,8 @@ RS_VectorSolutions LC_SplinePoints::getIntersection(const RS_Entity* e1, const R
             return static_cast<const RS_Spline*>(e2)->getIntersection(spline);
         case RS2::EntityPolyline:
         case RS2::EntityContainer:
-        case RS2::EntityHatch: {
+        case RS2::EntityHatch:
+        case RS2::EntityInsert: {
             RS_VectorSolutions hits;
             const auto* container = static_cast<const RS_EntityContainer*>(e2);
             lc::forEachIntersectionChild(*container, [&](const RS_Entity* child) {

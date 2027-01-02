@@ -12,7 +12,7 @@ namespace lc {
 
 inline bool walksIntersectionChildren(const RS2::EntityType type) {
     return type == RS2::EntityPolyline || type == RS2::EntityContainer
-        || type == RS2::EntityHatch;
+        || type == RS2::EntityHatch || type == RS2::EntityInsert;
 }
 
 inline bool hatchHasBoundaryLoop(const RS_EntityContainer& container) {
@@ -24,8 +24,8 @@ inline bool hatchHasBoundaryLoop(const RS_EntityContainer& container) {
     return false;
 }
 
-// A polyline or a plain container contributes every direct child. A hatch
-// keeps fill-pattern lines as direct children; those lines are not the
+// A polyline, a plain container or an insert contributes every direct child.
+// A hatch keeps fill-pattern lines as direct children; those lines are not the
 // boundary when a loop container is present. A hatch whose only children
 // are direct boundary entities still contributes those children.
 template <typename Fn>

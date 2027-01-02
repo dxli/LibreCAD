@@ -19,7 +19,10 @@
 #include "rs_ellipse.h"
 #include "rs_information.h"
 #include "rs_entitycontainer.h"
+#include "rs_block.h"
+#include "rs_graphic.h"
 #include "rs_hatch.h"
+#include "rs_insert.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
 #include "rs_settings.h"
@@ -419,6 +422,58 @@ TEST_CASE("A spline intersects a hatch on the boundary curve",
     CHECK(RS_Information::getIntersection(&direct, &cubic, false).size() == 2);
     CHECK(direct.isPointOnEntity(first, 1e-6));
     requirePublished(cubic, direct, {first, second}, 1e-6);
+}
+
+TEST_CASE("A spline intersects an insert on the child curve",
+          "[RS_Spline][intersection][spline-intersect]") {
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_Spline cubic = makeSpline(3, {{0, 0}, {0, 2}, {2, 2}, {2, 0}}, {0, 0, 0, 0, 1, 1, 1, 1});
+    cubic.update();
+    const RS_Vector first(0.37390096630005892, 1.2);
+    const RS_Vector second(1.626099033699941, 1.2);
+
+    RS_Graphic graphic;
+    graphic.initForNewDocument();
+    auto* block = new RS_Block(&graphic, RS_BlockData(QStringLiteral("spline-insert"), RS_Vector{0, 0}, false));
+    block->addEntity(new RS_Line(block, RS_Vector{-1, 1.2}, RS_Vector{3, 1.2}));
+    REQUIRE(graphic.addBlock(block));
+    RS_Insert insert(&graphic, RS_InsertData(QStringLiteral("spline-insert"), RS_Vector{0, 0},
+                                            RS_Vector{1, 1}, 0, 1, 1, RS_Vector{0, 0}));
+    insert.update();
+    CHECK(insert.rtti() == RS2::EntityInsert);
+    CHECK(cubic.usesCurveIntersection(&insert));
+    requirePublished(cubic, insert, {first, second}, 1e-6);
+
+    auto* peakBlock = new RS_Block(&graphic, RS_BlockData(QStringLiteral("spline-insert-peak"), RS_Vector{0, 0}, false));
+    peakBlock->addEntity(new RS_Line(peakBlock, RS_Vector{-1, 0.5}, RS_Vector{3, 0.5}));
+    REQUIRE(graphic.addBlock(peakBlock));
+    RS_Insert peakInsert(&graphic, RS_InsertData(QStringLiteral("spline-insert-peak"), RS_Vector{0, 0},
+                                                RS_Vector{1, 1}, 0, 1, 1, RS_Vector{0, 0}));
+    peakInsert.update();
+    const RS_Spline peak = quadraticPeak();
+    requirePublished(peak, peakInsert, {RS_Vector(0.2928932188134525, 0.5),
+                                       RS_Vector(1.7071067811865475, 0.5)}, 1e-6);
+
+    LC_SplinePointsData peakData{false, false};
+    peakData.useControlPoints = true;
+    peakData.controlPoints = {{0, 0}, {1, 2}, {2, 0}};
+    LC_SplinePoints pointsPeak(nullptr, peakData);
+    pointsPeak.update();
+    const auto pointHits = distinctHits(LC_SplinePoints::getIntersection(&pointsPeak, &peakInsert));
+    const auto pointPublished = distinctHits(RS_Information::getIntersection(&pointsPeak, &peakInsert, true));
+    REQUIRE(pointHits.size() == 2);
+    REQUIRE(pointPublished.size() == 2);
+    CHECK(pointHits[0].distanceTo(RS_Vector(0.2928932188134525, 0.5)) <= 1e-6);
+    CHECK(pointHits[1].distanceTo(RS_Vector(1.7071067811865475, 0.5)) <= 1e-6);
+
+    auto* exteriorBlock = new RS_Block(&graphic, RS_BlockData(QStringLiteral("spline-insert-exterior"),
+                                                             RS_Vector{0, 0}, false));
+    exteriorBlock->addEntity(new RS_Line(exteriorBlock, RS_Vector{-1, 1.6}, RS_Vector{3, 1.6}));
+    REQUIRE(graphic.addBlock(exteriorBlock));
+    RS_Insert exterior(&graphic, RS_InsertData(QStringLiteral("spline-insert-exterior"), RS_Vector{0, 0},
+                                              RS_Vector{1, 1}, 0, 1, 1, RS_Vector{0, 0}));
+    exterior.update();
+    requirePublished(cubic, exterior, {}, 1e-6);
 }
 
 TEST_CASE("A spline intersects a finite parabola or hyperbola on the span",

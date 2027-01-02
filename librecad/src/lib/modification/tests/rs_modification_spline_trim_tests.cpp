@@ -14,9 +14,12 @@
 #include "lc_parabola.h"
 #include "rs_arc.h"
 #include "rs_constructionline.h"
+#include "rs_block.h"
 #include "rs_entitycontainer.h"
+#include "rs_graphic.h"
 #include "lc_hatchtestsupport.h"
 #include "rs_hatch.h"
+#include "rs_insert.h"
 #include "rs_information.h"
 #include "rs_line.h"
 #include "rs_polyline.h"
@@ -334,6 +337,30 @@ TEST_CASE("A spline meets a spline-points curve and a bounded arc on the curve",
         CHECK(cubic.isPointOnEntity(hit, 1e-6));
         CHECK(directHatch.isPointOnEntity(hit, 1e-6));
         CHECK(hit.y == Approx(1.2).margin(1e-6));
+    }
+
+    RS_Settings::init("LibreCAD", "LibreCAD-tests");
+    RS_Graphic graphic;
+    graphic.initForNewDocument();
+    auto* block = new RS_Block(&graphic, RS_BlockData(QStringLiteral("spline-insert"), RS_Vector{0, 0}, false));
+    block->addEntity(new RS_Line(block, RS_Vector{-1, 1.2}, RS_Vector{3, 1.2}));
+    REQUIRE(graphic.addBlock(block));
+    RS_Insert insert(&graphic, RS_InsertData(QStringLiteral("spline-insert"), RS_Vector{0, 0},
+                                            RS_Vector{1, 1}, 0, 1, 1, RS_Vector{0, 0}));
+    insert.update();
+    CHECK(cubic.usesCurveIntersection(&insert));
+    const RS_VectorSolutions insertHits = RS_Information::getIntersection(&cubic, &insert, true);
+    REQUIRE(insertHits.size() == 2);
+    RS_EntityContainer insertDrawing;
+    insertDrawing.addEntity(cubic.clone());
+    LC_Division insertDivision{&insertDrawing};
+    const QVector<RS_Vector> insertDivided = insertDivision.collectAllIntersectionsWithEntity(&insert);
+    REQUIRE(insertDivided.size() == 2);
+    for (const RS_Vector& hit : insertDivided) {
+        CHECK(cubic.isPointOnEntity(hit, 1e-6));
+        CHECK(insert.isPointOnEntity(hit, 1e-6));
+        CHECK(hit.y == Approx(1.2).margin(1e-6));
+        CHECK(std::abs(hit.x - 1.6251041666666666) > 5e-4);
     }
 }
 
