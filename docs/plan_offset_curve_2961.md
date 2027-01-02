@@ -757,7 +757,18 @@ head `b7c93ef7b0d8a89aa271b18602f1d383f5e4183c`, 24 checks had
 reported: 4 success, 8 skipped, 11 cancelled and `CodeQL`
 neutral. The successful checks were `Check the workflows`,
 `DetectMsixChanges`, `Headless (OFF)` and `Headless (ON)`. None
-of those previous-head checks had failed.
+of those previous-head checks had failed. Rechecked at 1:31 PM ET,
+22 checks had reported on the live head: 4 success, 8 skipped
+and 10 still running. The successful checks were
+`Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
+`DetectMsixChanges`. Still running were `BuildMacOS`,
+`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
+`Analyze (cpp, none)` and the five pixi builds. None had failed.
+`CodeQL` had not yet appeared. On the previous head
+`15acd7649d39e1c55acd7ba5714e031133801cae`, the unfinished checks
+had been cancelled. `CodeQL` on that head finished as neutral.
+The four successful checks on that previous head stayed
+successful. None of those previous-head checks had failed.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
