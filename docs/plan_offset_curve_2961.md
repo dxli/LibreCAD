@@ -453,8 +453,8 @@ LibreCAD/LibreCAD. GitHub reports head
 `1e74170363eaa30f239567b75b8b4e8bc5e2a040`, base `master`
 `a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 18 commits, 24 files,
 +3138/-41, title `Cursor/offset spline polyline ac86`, body
-`topology of polyline offset curves`, `mergeable` unknown,
-`mergeable_state` unknown, and no reviews. Head
+`topology of polyline offset curves`, `mergeable` true,
+`mergeable_state` blocked, and no reviews. Head
 `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` passed
 `VerifyDwgDxfFast` and `BuildMacOS`. Rechecked at 11:36 AM ET on
 the previous head `af9f2bbdc640cead65ace757b27a9a96ecc51974`,
@@ -498,7 +498,13 @@ running. The successful checks were `Headless (ON)`,
 queued. None had failed. Rechecked at 12:00 PM ET on
 `1e74170363eaa30f239567b75b8b4e8bc5e2a040`, GitHub had listed 3
 checks: `Headless (ON)` and `Check the workflows` were running, and
-`Headless (OFF)` was queued. None had failed.
+`Headless (OFF)` was queued. None had failed. Rechecked again at
+12:00 PM ET, 9 checks had reported: `Security scan` was skipped,
+and 8 were still running, including `Headless (ON)`,
+`Headless (OFF)`, `Check the workflows`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)` and
+`DetectMsixChanges`. None had failed. `BuildMacOS`, the pixi
+builds and `CodeQL` had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
