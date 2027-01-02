@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 14 commits, 22 files,
-+2807/-41. GitHub shows no reviews on that pull request. The title is
+`af9f2bbdc640cead65ace757b27a9a96ecc51974`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 15 commits, 22 files,
++2893/-41. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -689,13 +689,22 @@ a fill line. Head `db891a5a6048ec5a713de08ecbe8f2b452444781`
 intersects the hatch itself, so those cuts stay on the boundary. That
 head then failed
 `VerifyDwgDxfFast` because the control-net refusal also blocked the
-native fit-point edits those tests still require. The current head
-allows `trySetFitPoints` and `setFitPointsWithTangents` on that
-cache. A focused Release build of the current head passed
-`[lc-offsetcurve][native]` (33 cases, 5139 assertions), the current
-generalized offset grips case and the patterned-hatch case. Check
-runs on the current head had not finished when this record was
-written. A current spline offset still refuses a vertex edit and
+native fit-point edits those tests still require. Head
+`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` allows
+`trySetFitPoints` and `setFitPointsWithTangents` on that
+cache. `VerifyDwgDxfFast` and `BuildMacOS` succeeded on that head.
+On that head an insert whose child line crosses the cubic still
+published 0 hits. Head
+`af9f2bbdc640cead65ace757b27a9a96ecc51974` walks insert children and
+publishes those hits. A focused Release build of the current head
+passed the insert intersection case (1 case, 57 assertions),
+`[spline-intersect]` (12 cases, 784 assertions), `[spline-trim]`
+(5 cases, 113 assertions), the current generalized offset grips case
+and `[lc-offsetcurve][native]` (33 cases, 5139 assertions). Check
+runs on the current head were in progress when this record was
+written. The two `VerifyDwgDxfWindows` jobs on
+`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` were cancelled after the
+new push. A current spline offset still refuses a vertex edit and
 the other control-net edits, and a later Mirror keeps
 `LC_OffsetCurve`. Current master already passed the ellipse Offset
 two-click and mouse-move preview tests. The pull request was not

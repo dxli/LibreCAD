@@ -62,7 +62,7 @@ Follow-up review heads live on the pushed
 and the named issue fixes are kept on the local branch `offset`.
 That branch is not pushed. Official pull request #3508 uses
 `cursor/offset-spline-polyline-ac86` at
-`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6`. Remote `dli` has no
+`af9f2bbdc640cead65ace757b27a9a96ecc51974`. Remote `dli` has no
 `refs/heads/offset`. Those review branches stay
 uncredited until this plan's own closure evidence exists. A coordinator
 check of a pushed head is not that evidence. Final build qualification,
@@ -95,7 +95,7 @@ on `master`. Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 | `cursor/offset-spline-parabola-ac86` | `3ebda00c97beeb65fc06713bfc253cec084813c9` | based on `dca87bb71` | Spline versus finite parabolas and hyperbolas pushed; uncredited |
 | `cursor/offset-cubic-nearest-ac86` | `3a8067cf8ddc3bad79df4ef10a313e50ef25b199` | based on `3ebda00c9` | Cubic nearest-point root pushed; uncredited |
 | `cursor/offset-spline-construction-ac86` | `181ddb6a66625beb7ff14033e21cc81c200c2f9b` | based on `3a8067cf8` | Spline versus construction line pushed; uncredited |
-| `cursor/offset-spline-polyline-ac86` | `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` | official #3508 head; parent `db891a5a6` | Native fit-point edits restored; #3501 refusal still holds; uncredited |
+| `cursor/offset-spline-polyline-ac86` | `af9f2bbdc640cead65ace757b27a9a96ecc51974` | official #3508 head; parent `7851f40fd` | Curve versus insert pushed; #3501 refusal still holds; uncredited |
 | `cursor/offset-spline-container-ac86` | `1862dd1987ed167999757a594a4ef1cee093c241` | based on `27c39f7c0` | Curve versus plain container pushed; uncredited |
 | `cursor/offset-spline-hatch-ac86` | `18871f3727684ba5debdf30ef01e5682fe398f37` | based on `1862dd198` | Curve versus hatch boundary pushed; uncredited |
 
@@ -221,7 +221,14 @@ head, `VerifyDwgDxfFast` failed `librecad_offset_native_tests`: the
 and `trySetFitPoints` on `nativeRing()`, which those tests still
 require. Head `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` allows those
 fit-point edits. Vertex, degree, closed, weight and wrapping edits
-still refuse while the offset definition is current. The pull
+still refuse while the offset definition is current. On that head
+an insert whose child line crosses the cubic
+`{{0,0},{0,2},{2,2},{2,0}}` at `y=1.2` published 0 hits, and
+`usesCurveIntersection` was false. The child line published the two
+analytic hits. `master` `a5c2fda86` also published 0 hits for that
+insert, and for the child line itself. Head
+`af9f2bbdc640cead65ace757b27a9a96ecc51974` walks insert children with
+the same shared rule and publishes those hits. The pull
 request was not merged. This record stays uncredited.
 Fit intent A1.b/c and
 E1, D0, packaged interaction, AutoCAD, U3, F2 and F3 remain open.
@@ -403,18 +410,15 @@ That focused pass does not credit the combined head.
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD. GitHub reports head
 `dxli:cursor/offset-spline-polyline-ac86` at
-`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 14 commits, 22 files,
-+2807/-41, title `Cursor/offset spline polyline ac86`, body
+`af9f2bbdc640cead65ace757b27a9a96ecc51974`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 15 commits, 22 files,
++2893/-41, title `Cursor/offset spline polyline ac86`, body
 `topology of polyline offset curves`, `mergeable` true,
 `mergeable_state` blocked, and no reviews. Head
-`db891a5a6048ec5a713de08ecbe8f2b452444781` failed
-`VerifyDwgDxfFast` job
-`https://github.com/LibreCAD/LibreCAD/actions/runs/53300375065/job/165064743746`:
-`librecad_offset_native_tests` failed 3 cases, 4817 assertions with 3
-failed, at `lc_offsetcurve_tests.cpp:331` `setFitPointsWithTangents`
-and `:383` / `:404` `trySetFitPoints`, all returning false from
-`nativeRing()`. Check runs on the new head had not finished when this
+`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` passed
+`VerifyDwgDxfFast` and `BuildMacOS`. The two
+`VerifyDwgDxfWindows` jobs on that head were cancelled after the
+new push. Check runs on the new head were in progress when this
 plan was written. The title and body could not be updated because
 `ManagePullRequest` refused the github.com URL and access was not
 granted. That path was not retried. Remaining implementation stays
@@ -440,7 +444,15 @@ control-net refusal to `trySetFitPoints` and
 passed `[lc-offsetcurve][native]` (33 cases, 5139 assertions),
 including the three previously failing fit-point cases, the current
 generalized offset grips case (1 case, 28 assertions) and the
-patterned-hatch trim and divide case (1 case, 20 assertions). A
+patterned-hatch trim and divide case (1 case, 20 assertions). On that
+head the insert case failed: `usesCurveIntersection` was false and
+the direct solver published 0 of the 2 analytic hits. Head
+`af9f2bbdc640cead65ace757b27a9a96ecc51974` walks the insert. A
+focused Release build of that head passed the insert intersection
+case (1 case, 57 assertions), `[spline-intersect]` (12 cases, 784
+assertions), `[spline-trim]` (5 cases, 113 assertions), the current
+generalized offset grips case (1 case, 28 assertions) and
+`[lc-offsetcurve][native]` (33 cases, 5139 assertions). A
 current spline offset still refuses a vertex edit, `setDegree`,
 `setClosed` and the other control-net edits, and a later Mirror
 leaves an offset-curve entity.
@@ -478,7 +490,7 @@ defect in Restore, Through or cut. Pair and conic cannot both merge
 onto `master` without a conflict. Intersect and trim overlap, and trim
 already contains the intersection solver plus trim and divide. Official
 pull request #3508 is open at
-`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6`. GitHub shows no reviews on
+`af9f2bbdc640cead65ace757b27a9a96ecc51974`. GitHub shows no reviews on
 it. The pull request was not merged and is not ready to squash-merge.
 
 Merge policy: squash-merge only an official LibreCAD/LibreCAD pull
@@ -511,7 +523,8 @@ and bounded-arc intersection, the spline-points dispatcher for
 versus a finite parabola or hyperbola, spline versus a finite
 parabola or hyperbola, the cubic nearest-point root, spline versus a
 construction line, curve versus a polyline container, curve versus a
-plain container, curve versus a hatch boundary, D, D.1–D.8, H
+plain container, curve versus a hatch boundary, curve versus an
+insert, D, D.1–D.8, H
 and H1–H5 stay uncredited.
 Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 
@@ -546,7 +559,7 @@ a result stays editable, becomes ordinary geometry or is refused.
 | Source kind | Geometry and existing coverage to retain | Rows to check when affected |
 | --- | --- | --- |
 | Ellipse | Full ellipse and bounded elliptic arc, on both sides, with direction, endpoint, through-point, cusp and region cases. [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) merged as [`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203) and keeps a full-ellipse Curve preview while equivalent same-side picks move. | Issue #2961 acceptance, D0 grips, closed result from an open arc, high-origin thin reversed arc, full-interval DWG and cache admission. Current master `a5c2fda86` already passed the [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) ellipse Offset two-click and mouse-move preview tests. Pull request #3508 includes that master behavior and adds no second Offset-action fix. Recheck ellipse Offset on a packaged build. |
-| Spline (`RS_Spline`) | Polynomial and rational nets, repeated knots, periodic seams and high-degree working examples. Source profile 44 covers the rational degree-6 Trim case. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged as [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed) and keeps spline offset definitions through exact Mirror and uniform scale. | Changed knot versus bit-identical no-op, closed and periodic geometry, one-sided limits, high-origin frames and fit data accompanying an explicit net. Pull request #3508 at `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` keeps a current spline offset as an offset-curve entity through a vertex edit, a degree or closed change, and a later Mirror. Native fit-point edits on that cache still succeed. The reporter's request for no new entity remains open. |
+| Spline (`RS_Spline`) | Polynomial and rational nets, repeated knots, periodic seams and high-degree working examples. Source profile 44 covers the rational degree-6 Trim case. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged as [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed) and keeps spline offset definitions through exact Mirror and uniform scale. | Changed knot versus bit-identical no-op, closed and periodic geometry, one-sided limits, high-origin frames and fit data accompanying an explicit net. Pull request #3508 at `af9f2bbdc640cead65ace757b27a9a96ecc51974` keeps a current spline offset as an offset-curve entity through a vertex edit, a degree or closed change, and a later Mirror. Native fit-point edits on that cache still succeed. The reporter's request for no new entity remains open. |
 | Spline Points (`LC_SplinePoints`) | Fit and control modes, tangent constraints, repeated fit points and bounded rejection of ill-conditioned chords. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) also keeps spline-points offset definitions through those exact Mirror and uniform-scale operations. | Fit-only, control-only and mixed input, branch provenance, accepted edits, fallback, and persistence after transformations. The [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) vertex-edit refusal on pull request #3508 also covers a current spline-points offset. |
 | Parabola | Bounded analytic, four-point reconstruction and endpoint-tangent sources. | Asymmetric ranges, endpoint/curvature boundaries and small-scale high-origin input with its expected promotion or refusal. |
 | Bounded hyperbola | Finite branch and interval, including asymmetric and cusp-boundary cases. Profile 19 covers high-origin Trim. | Both branches and orientations where supported, cusp boundary, translation/scale, plain fragments and unbounded-source refusal. |
@@ -579,7 +592,7 @@ scaled witnesses where the operation or changed code makes them meaningful.
 ### Open Offset issues after the post-#3193 merges
 
 Official pull request #3508 at
-`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6` now carries the #3501
+`af9f2bbdc640cead65ace757b27a9a96ecc51974` now carries the #3501
 control-net refusal. Native tests that rebuild fit points on an
 adopted offset cache still succeed. Current master already carries the #3502 ellipse
 Offset behavior, and this pull request includes that master behavior.
@@ -664,7 +677,11 @@ since [`d4c18a90a`][prior]. Restore is pushed on
    publishes those hits. `RS_Information` still misses a polyline
    container on that head. The uncredited spline-polyline head
    publishes those hits. `RS_Information` still misses a plain entity
-   container.
+   container on that head, a hatch boundary on the container head, and
+   an insert whose child line intersects on `master` and on
+   `7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6`. Head
+   `af9f2bbdc640cead65ace757b27a9a96ecc51974` publishes the insert hits
+   and stays uncredited.
    Spline-points cut, pair intersection and curved conic hits also
    remain open on `master`.
 
@@ -1213,7 +1230,7 @@ head. Spline versus a construction line is pushed on
 `181ddb6a66625beb7ff14033e21cc81c200c2f9b`, from that cubic
 nearest-point head. Official pull request #3508 is pushed on
 `cursor/offset-spline-polyline-ac86` at
-`7851f40fdfd241586adc4df1fbbcb9c7c6acf5e6`. The earlier polyline head
+`af9f2bbdc640cead65ace757b27a9a96ecc51974`. The earlier polyline head
 `27c39f7c0e44cb2c487182233eb44f201b13dcbf` remains an ancestor. The
 older close-knot
 consumer head `cursor/offset-close-knot-4f9f` at
