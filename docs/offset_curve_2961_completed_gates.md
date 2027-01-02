@@ -735,13 +735,16 @@ stayed successful. A recheck of `85e6366e` and of `master`
 `a5c2fda86` still left `getMiddlePoint` invalid for the cubic and
 for an adopted offset of that cubic. Head
 `b4ab09fd970429b7de1c9591ece2bc7917321e74` publishes that midpoint
-on the curve. Rechecked at 12:44 PM ET, 9 checks had reported on
-that head: `Security scan` was skipped, and 8 checks were still
-running. None had failed. `BuildMacOS`, the pixi builds and
-`CodeQL` had not yet appeared. Both `VerifyDwgDxfWindows` jobs on
-`85e6366e` were cancelled after the later push. `CodeQL` on that
-head finished as neutral. The four successful checks on `85e6366e`
-stayed successful.
+on the curve. Rechecked at 12:50 PM ET, 22 checks had reported on
+that head: 4 success, 8 skipped and 10 still running. The
+successful checks were `Headless (ON)`, `Headless (OFF)`,
+`Check the workflows` and `DetectMsixChanges`. Still running were
+`BuildMacOS`, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze` and the five pixi builds. None had failed.
+`CodeQL` had not yet appeared. The unfinished checks on
+`85e6366e` and on `ac995addc` were cancelled after the later
+pushes. `CodeQL` on those heads finished as neutral. The four
+successful checks on those previous heads stayed successful.
 The unfinished checks on
 `c4c697e14aaec5aa68e2e5c7338a70e68704eb04` were cancelled after the
 later push. `CodeQL` on that head finished as neutral. The

@@ -609,7 +609,16 @@ skipped, and 8 were still running, including `Headless (ON)`,
 `Headless (OFF)`, `Check the workflows`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)` and
 `DetectMsixChanges`. None had failed. `BuildMacOS`, the pixi
-builds and `CodeQL` had not yet appeared.
+builds and `CodeQL` had not yet appeared. The unfinished checks
+on `85e6366e` and on `ac995addc` were later cancelled. None of
+those previous-head checks had failed. Rechecked at 12:50 PM ET,
+22 checks had reported on the live head: 4 success, 8 skipped
+and 10 still running. The successful checks were
+`Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
+`DetectMsixChanges`. Still running were `BuildMacOS`,
+`VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
+`Analyze (cpp, none)` and the five pixi builds. None had failed.
+`CodeQL` had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
