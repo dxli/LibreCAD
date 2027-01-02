@@ -453,16 +453,26 @@ Still running were `BuildMacOS`, `VerifyDwgDxfFast`, both
 `build_with_pixi (windows-latest)`. None had failed. After the
 later push, those still-running jobs and `UpdateAssets` on that
 previous head were cancelled. None of the previous-head checks
-had failed. Rechecked at 11:48 AM ET on the new head,
+had failed. Rechecked at 11:48 AM ET on
+`c4c697e14aaec5aa68e2e5c7338a70e68704eb04`,
 `Headless (ON)`, `Headless (OFF)`, `Check the workflows` and
 `DetectMsixChanges` had succeeded. Eight jobs were skipped.
 Still running were `BuildMacOS`, `VerifyDwgDxfFast`, both
 `VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)` and the five
 pixi builds. None had failed. `CodeQL` had not yet appeared.
-Rechecked at 11:55 AM ET on
-`23f825b538ed2ba4b98b1dd4643aec8eead913a6`, GitHub had listed 3
-checks, all still running: `Headless (ON)`, `Headless (OFF)` and
-`Check the workflows`. None had failed.
+After the later push, those still-running jobs and
+`UpdateAssets` on `c4c697e14` were cancelled. `Headless (ON)`,
+`Headless (OFF)`, `Check the workflows` and `DetectMsixChanges`
+had already succeeded on that head. `CodeQL` finished as
+neutral. None of those previous-head checks had failed.
+Rechecked at 11:56 AM ET on
+`23f825b538ed2ba4b98b1dd4643aec8eead913a6`, 14 checks had
+reported: `Check the workflows` had succeeded, `Security scan`
+was skipped, and 12 were still running, including `Headless (ON)`,
+`Headless (OFF)`, `VerifyDwgDxfFast`, both
+`VerifyDwgDxfWindows` jobs, `Analyze (cpp, none)`,
+`DetectMsixChanges` and the five pixi builds. None had failed.
+`BuildMacOS` and `CodeQL` had not yet appeared.
 The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
 access was not granted. That path was not retried. Remaining
