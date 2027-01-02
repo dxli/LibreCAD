@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`85e6366e799a45731123fde5fdcbac35b93e481d`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 20 commits, 27 files,
-+3447/-58. GitHub shows no reviews on that pull request. The title is
+`b4ab09fd970429b7de1c9591ece2bc7917321e74`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 21 commits, 27 files,
++3486/-58. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -731,6 +731,16 @@ None had failed. `BuildMacOS` and `CodeQL` had not yet appeared.
 The unfinished DWG/DXF, Analyze and two pixi jobs on `ac995addc`
 were cancelled after the later push. `CodeQL` on that head
 finished as neutral. The four successful checks on `ac995addc`
+stayed successful. A recheck of `85e6366e` and of `master`
+`a5c2fda86` still left `getMiddlePoint` invalid for the cubic and
+for an adopted offset of that cubic. Head
+`b4ab09fd970429b7de1c9591ece2bc7917321e74` publishes that midpoint
+on the curve. Rechecked at 12:44 PM ET, 9 checks had reported on
+that head: `Security scan` was skipped, and 8 checks were still
+running. None had failed. `BuildMacOS`, the pixi builds and
+`CodeQL` had not yet appeared. Both `VerifyDwgDxfWindows` jobs on
+`85e6366e` were cancelled after the later push. `CodeQL` on that
+head finished as neutral. The four successful checks on `85e6366e`
 stayed successful.
 The unfinished checks on
 `c4c697e14aaec5aa68e2e5c7338a70e68704eb04` were cancelled after the
