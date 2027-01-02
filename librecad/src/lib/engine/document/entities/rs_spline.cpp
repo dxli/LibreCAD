@@ -1896,9 +1896,9 @@ void RS_Spline::setFitPoints(const std::vector<RS_Vector> &fitPoints,
 
 bool RS_Spline::trySetFitPoints(const std::vector<RS_Vector> &fitPoints,
                                 const bool useCentripetal) {
-  if (!acceptsControlNetEdit()) {
-    return false;
-  }
+  // Fit reconstruction is not a displayed control-net edit. Native offset
+  // tests still set fit points on a current offset cache; the #3501 refusal
+  // stays on vertex and control-net mutations.
   if (!RS_SplineFitBudget::allows(fitPoints.size(), 0)) {
     RS_DEBUG->print(RS_Debug::D_WARNING,
                     "RS_Spline::setFitPoints: fit-point count exceeds limit");
@@ -2114,9 +2114,8 @@ bool RS_Spline::trySetFitPoints(const std::vector<RS_Vector> &fitPoints,
 bool RS_Spline::setFitPointsWithTangents(
     const std::vector<RS_Vector> &fitPoints, const RS_Vector &startTangent,
     const RS_Vector &endTangent, const bool useCentripetal) {
-  if (!acceptsControlNetEdit()) {
-    return false;
-  }
+  // Fit reconstruction is not a displayed control-net edit. Native offset
+  // tests still set tangent-constrained fit points on a current offset cache.
   if (!RS_SplineFitBudget::allows(fitPoints.size(), 0)) {
     return false;
   }
