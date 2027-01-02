@@ -771,7 +771,15 @@ yet appeared. Rechecked at 1:10 PM ET, 22 checks had reported:
 2 success, 8 skipped and 12 still running. The successful
 checks were `Check the workflows` and `DetectMsixChanges`.
 `BuildMacOS` was running. None had failed. `CodeQL` had not yet
-appeared. The same recheck still published an invalid
+appeared. Rechecked at 1:11 PM ET, 22 checks had reported on
+that head: 4 success, 8 skipped and 10 still running. The
+successful checks were `Check the workflows`,
+`DetectMsixChanges`, `Headless (OFF)` and `Headless (ON)`.
+None had failed.
+`CodeQL` had not yet appeared. The previous heads `7d38d9c8`
+and `b4ab09fd` had no unfinished checks left. Each had 4
+success, 8 skipped, 11 cancelled and `CodeQL` neutral. None of
+those previous-head checks had failed. The same recheck still published an invalid
 tangent at the midpoint, and `areaLineIntegral`
 `2.39609527588` against a sampled area of `-2.39999999`. After
 the later push, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
