@@ -657,7 +657,12 @@ intersection at `397703feb8b3d3676f39af051f8200a1bae1a8b6`,
 plain-container intersection at
 `1862dd1987ed167999757a594a4ef1cee093c241`, and hatch-boundary
 intersection at `18871f3727684ba5debdf30ef01e5682fe398f37`. Local
-branch `offset` keeps the hatch head. Those heads stay uncredited. D
+branch `offset` keeps the combined head
+`55d639ef25ef9a1c3d7edf50aacbdd69696d606a`, which contains Restore
+Original, Through, spline-points cut, spline-points pair,
+spline-points conic, open spline intersection, spline trim, and the
+later spline-intersection heads through hatch. Those heads stay
+uncredited. D
 remains 0/8 and H remains 0/5. Official pull-request creation against
 LibreCAD/LibreCAD failed with
 `Git enterprise instance not found for hostname: github.com-3`.

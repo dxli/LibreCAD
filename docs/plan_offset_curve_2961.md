@@ -93,11 +93,20 @@ on `master`. Totals stay 26/63 milestones, 7/21 gates, D 0/8 and H 0/5.
 | `cursor/offset-spline-container-ac86` | `1862dd1987ed167999757a594a4ef1cee093c241` | based on `27c39f7c0` | Curve versus plain container pushed; uncredited |
 | `cursor/offset-spline-hatch-ac86` | `18871f3727684ba5debdf30ef01e5682fe398f37` | based on `1862dd198` | Curve versus hatch boundary pushed; uncredited |
 
-Local branch `offset` keeps the current implemented spline-intersection
-support at `18871f3727684ba5debdf30ef01e5682fe398f37`. That head is the
-hatch child of the plain-container head. Restore Original and Through
-remain on their own pushed heads and are not ancestors of `offset`.
-`offset` stays local. It is not a pull-request head.
+Local branch `offset` keeps the current implemented offset support at
+`55d639ef25ef9a1c3d7edf50aacbdd69696d606a`. That local head starts from
+the hatch head `18871f3727684ba5debdf30ef01e5682fe398f37` and merges
+Restore Original `6f2231faf4eb586e0c9042f153f19a3e5d66643d`, Through
+`fa689ba63045ef57033fe894ee622a93dafa8fd6`, spline-points cut
+`692ede2aeecf26264814d39d88c4ca8ff36abc86`, spline-points pair
+`e8568bd2cd7bb42763503d35850dc14527f46b1e`, spline-points conic
+`0ca358c96e93cc7844e3d23677b1cff5a91cb86f`, and open spline
+intersection `7e80a5b99d355a134d3b84a469f851d6ea1a78d3`. Those heads,
+spline trim, and the later spline-intersection heads through hatch are
+ancestors of `offset`. Pair and conic were combined locally. Intersect
+and trim both stay on the combined branch. The pushed review branches
+were not rewritten. `offset` stays local. It is not a pull-request
+head, and the combined head stays uncredited.
 
 The later spline heads above were omitted from plan head
 `791e35b5397c0a774043c7163d9725172657d513`. They stay uncredited.
@@ -123,8 +132,8 @@ documentation merge.
 ### Review of completeness, correctness and readiness
 
 Reviewed on 2027-01-01 against `master`
-[`a5c2fda86`][current], plan head `755622e77`, local `offset`
-`18871f372`, and the pushed uncredited heads. A focused pass on a
+[`a5c2fda86`][current], plan head `2cd535281`, local `offset`
+`55d639ef2`, and the pushed uncredited heads. A focused pass on a
 pushed head is not this plan's closure evidence.
 
 **Completeness.** `master` still fails Restore after a typed source
@@ -347,7 +356,14 @@ spline-points peak. An exterior hatch stays empty. `[spline-intersect]`
 passed 11 cases and 648 assertions, `[spline-trim]` 4 cases and 72
 assertions, `[lc_division]` 12 cases and 116 assertions, and
 `[LC_SplinePoints]` 62 cases and 5447 assertions. The hatch head stays
-uncredited.
+uncredited. The combined local `offset` head then passed Restore
+`[i-restore][action]` 37 cases and 3733 assertions, the disconnected
+Through check 1 case and 92 assertions, spline-points cut 6 cases and
+661 assertions, pair 3 cases and 99 assertions, conic 4 cases and 207
+assertions, `[spline-intersect]` 11 cases and 648 assertions,
+`[spline-trim]` 4 cases and 72 assertions, `[lc_division]` 12 cases and
+116 assertions, and `[LC_SplinePoints]` 69 cases and 5753 assertions.
+That focused pass does not credit the combined head.
 
 **Readiness.** No official Offset implementation pull request is open.
 A retry of official pull-request creation against LibreCAD/LibreCAD
