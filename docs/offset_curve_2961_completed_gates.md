@@ -768,10 +768,10 @@ endpoint directions on the curve. Rechecked at 1:09 PM ET,
 and 8 were still running, including `DetectMsixChanges`. None
 had failed. `BuildMacOS`, the pixi builds and `CodeQL` had not
 yet appeared. Rechecked at 1:10 PM ET, 22 checks had reported:
-2 success, 8 skipped, 1 queued and 11 still running. The
-successful checks were `Check the workflows` and
-`DetectMsixChanges`. `BuildMacOS` was queued. None had failed.
-`CodeQL` had not yet appeared. The same recheck still published an invalid
+2 success, 8 skipped and 12 still running. The successful
+checks were `Check the workflows` and `DetectMsixChanges`.
+`BuildMacOS` was running. None had failed. `CodeQL` had not yet
+appeared. The same recheck still published an invalid
 tangent at the midpoint, and `areaLineIntegral`
 `2.39609527588` against a sampled area of `-2.39999999`. After
 the later push, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
