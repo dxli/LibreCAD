@@ -671,9 +671,9 @@ remains 0/8 and H remains 0/5. Official Offset pull request
 [#3508](https://github.com/LibreCAD/LibreCAD/pull/3508) is open on
 LibreCAD/LibreCAD at head
 `dxli:cursor/offset-spline-polyline-ac86`
-`7d38d9c8d35e5602fa916cdf7c8e84a4e4d73a53`, base `master`
-`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 22 commits, 27 files,
-+3533/-58. GitHub shows no reviews on that pull request. The title is
+`15acd7649d39e1c55acd7ba5714e031133801cae`, base `master`
+`a5c2fda8644494ac9b46e5ec6040594dcbd25ddb`, 23 commits, 27 files,
++3648/-58. GitHub shows no reviews on that pull request. The title is
 still `Cursor/offset spline polyline ac86` and the body is still
 `topology of polyline offset curves`. The title and body could not be
 updated because `ManagePullRequest` refused the github.com URL and
@@ -755,7 +755,29 @@ not yet appeared. Rechecked at 1:00 PM ET, 14 checks had
 reported: `Check the workflows` had succeeded, `Security scan`
 was skipped, and 12 were still running. None had failed.
 `BuildMacOS` and `CodeQL` had not yet
-appeared. After the
+appeared. Rechecked at 1:08 PM ET, 22 checks had reported on
+that head: 4 success, 8 skipped and 10 still running. The
+successful checks were `Headless (ON)`, `Headless (OFF)`,
+`Check the workflows` and `DetectMsixChanges`. None had failed.
+A recheck of that head and of `master` `a5c2fda86` still
+published `getDirection1` `0` and `getDirection2` `0` while the
+start and reverse-end sample angles were about `1.5708`. Head
+`15acd7649d39e1c55acd7ba5714e031133801cae` publishes those
+endpoint directions on the curve. Rechecked at 1:09 PM ET,
+9 checks had reported on that head: `Security scan` was skipped,
+and 8 were still running, including `DetectMsixChanges`. None
+had failed. `BuildMacOS`, the pixi builds and `CodeQL` had not
+yet appeared. The same recheck still published an invalid
+tangent at the midpoint, and `areaLineIntegral`
+`2.39609527588` against a sampled area of `-2.39999999`. After
+the later push, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows`
+jobs, `Analyze`, `BuildMacOS`, `UpdateAssets` and three pixi
+builds on `7d38d9c8` were cancelled. `CodeQL` on that head
+finished as neutral. The four successful checks on that previous
+head stayed successful. `build_with_pixi (macos-15-intel)` and
+`build_with_pixi (windows-latest)` on that previous head were
+still running immediately after the push. None of those
+previous-head checks had failed. After the
 later push, `VerifyDwgDxfFast`, both `VerifyDwgDxfWindows` jobs,
 `Analyze` and `build_with_pixi (ubuntu-latest)` on `b4ab09fd`
 were cancelled. `CodeQL` on that head finished as neutral. The
