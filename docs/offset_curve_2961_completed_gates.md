@@ -658,41 +658,39 @@ plain-container intersection at
 `1862dd1987ed167999757a594a4ef1cee093c241`, and hatch-boundary
 intersection at `18871f3727684ba5debdf30ef01e5682fe398f37`. Local
 branch `offset` keeps the combined head
-`55d639ef25ef9a1c3d7edf50aacbdd69696d606a`, which contains Restore
+`0d7403b5ab3d3d7f7a39f4b84fbf94afc08105a0`, which contains Restore
 Original, Through, spline-points cut, spline-points pair,
-spline-points conic, open spline intersection, spline trim, and the
-later spline-intersection heads through hatch. Those heads stay
-uncredited. D
+spline-points conic, open spline intersection, spline trim, the
+later spline-intersection heads through hatch, close-knot, tiny
+closed-polyline, mixed preview, the import deadline, insert
+intersection, and the #3501 vertex-edit fix. Those heads stay
+uncredited. Remaining implementation and the named issue fixes stay
+on that local `offset` branch. `offset` is not pushed, and remote
+`dli` has no `refs/heads/offset`. D
 remains 0/8 and H remains 0/5. Official pull-request creation against
 LibreCAD/LibreCAD failed with
 `Git enterprise instance not found for hostname: github.com-3`.
+This run is bound to host `github.com-3`, and a `github.com`
+pull-request URL is treated as a different repository. Official
+pull requests are not opened while that creation path is blocked.
 [#3500](https://github.com/LibreCAD/LibreCAD/issues/3500)
 is addressed by #3503 for the reconstructed open straight polyline.
 
 [#3501](https://github.com/LibreCAD/LibreCAD/issues/3501) remains open.
-The issue reports that after offsetting a spline, Mirror or a vertex
-edit converts the offset curve to a plain spline, and asks for no new
-entity. [#3504](https://github.com/LibreCAD/LibreCAD/pull/3504) merged
-as [`c0e219b32`](https://github.com/LibreCAD/LibreCAD/commit/c0e219b327ffa6ffa2edc6985b88dee6448bc8ed).
-That merge keeps spline and spline-points definitions through exact
-Mirror and uniform scale. A control-point edit can still drop the
-definition. Other typed families and grip edits still fall back to
-ordinary geometry. The request for no new entity is not done.
+The #3501 fix is a plan item on local `offset`: keep a current spline
+offset as the offset-curve entity through a vertex edit and a later
+Mirror, by refusing a control-point edit while the generalized
+definition is current. The issue also asks for no new entity. Offset
+still creates the editable offset-curve entity required by #2961.
+A local fix on `offset` does not close the GitHub issue.
 
 [#3502](https://github.com/LibreCAD/LibreCAD/issues/3502) remains open.
-The issue reports that Offset of an ellipse shows a preview only when
-the mouse stops, a click adds no offset, and preview updates lag mouse
-move. [#3505](https://github.com/LibreCAD/LibreCAD/pull/3505) merged as
-[`d4c18a90a`](https://github.com/LibreCAD/LibreCAD/commit/d4c18a90a0f4e97be866870b09346832f6f39203).
-That merge keeps a full-ellipse preview while equivalent same-side picks
-move. The #3505 text still leaves the missing click result unconfirmed.
-[#3488](https://github.com/LibreCAD/LibreCAD/pull/3488) merged as
-[`a704b00be`](https://github.com/LibreCAD/LibreCAD/commit/a704b00bef79362e55424fba9ecf0870f41baeaa)
-and refreshes a stationary preview and prompt after distance, copy and
-mode changes. Those merges do not close #3502. Packaged confirmation of
-ellipse Offset clicks and mouse-move preview is still required. These
-issue records leave 26/63 milestones, 7/21 gates, D 0/8 and H 0/5
-unchanged.
+The #3502 fix is a plan item on local `offset`: keep the ellipse
+Offset preview on mouse move, and make the click or the second click
+add the offset. Local tests cover that path. Packaged confirmation of
+ellipse Offset clicks and mouse-move preview is still required, and
+the GitHub issue stays open. These issue records leave 26/63
+milestones, 7/21 gates, D 0/8 and H 0/5 unchanged.
 
 ## Earlier progress procedure (superseded)
 
